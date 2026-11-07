@@ -2,7 +2,8 @@ package openaicompat
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -168,7 +169,7 @@ func TestStream_ResponseSchemaProducesStructured(t *testing.T) {
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
 	req := ai.ChatRequest{
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: "give me json"}},
-		ResponseSchema: json.RawMessage(`{"type":"object"}`),
+		ResponseSchema: jsontext.Value(`{"type":"object"}`),
 	}
 	_, structured, _, err := ai.Collect(p.Stream(context.Background(), req))
 	if err != nil {
@@ -194,7 +195,7 @@ func TestStream_StrictSchemaOptOut(t *testing.T) {
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
 	no := false
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage(`{"type":"object"}`), StrictSchema: &no}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value(`{"type":"object"}`), StrictSchema: &no}
 	_, _, _, err := ai.Collect(p.Stream(context.Background(), req))
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +373,7 @@ func TestStream_FinishReasonLengthFatalOnlyWithSchema(t *testing.T) {
 	srv2 := newSrv()
 	defer srv2.Close()
 	p2 := New(Config{BaseURL: srv2.URL, Model: "m"})
-	_, _, _, err = ai.Collect(p2.Stream(context.Background(), ai.ChatRequest{ResponseSchema: json.RawMessage(`{}`)}))
+	_, _, _, err = ai.Collect(p2.Stream(context.Background(), ai.ChatRequest{ResponseSchema: jsontext.Value(`{}`)}))
 	var aiErr *ai.Error
 	if !errors.As(err, &aiErr) {
 		t.Fatalf("with ResponseSchema, finish_reason=length must be fatal: %v", err)
@@ -618,8 +619,8 @@ func TestStream_ToolCallsAssembledFromMultiChunkParallelDeltas(t *testing.T) {
 	req := ai.ChatRequest{
 		Messages: []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
 		Tools: []ai.Tool{
-			{Name: "run_tugql", Description: "run a query", Schema: json.RawMessage(`{"type":"object"}`)},
-			{Name: "find_bookmarks", Schema: json.RawMessage(`{"type":"object"}`)},
+			{Name: "run_tugql", Description: "run a query", Schema: jsontext.Value(`{"type":"object"}`)},
+			{Name: "find_bookmarks", Schema: jsontext.Value(`{"type":"object"}`)},
 		},
 		ToolChoice: ai.ToolChoiceAuto,
 	}
@@ -677,7 +678,7 @@ func TestStream_ToolMessagesRoundTripInRequestBody(t *testing.T) {
 		Reasoning: ai.ReasoningHigh,
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_a", Name: "run_tugql", Arguments: json.RawMessage(`{"sql":"select 1"}`)}}},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_a", Name: "run_tugql", Arguments: jsontext.Value(`{"sql":"select 1"}`)}}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_a", Content: "1 row"}}},
 		},
 	}
@@ -711,7 +712,7 @@ func TestBuildMessages_DynamicContextStaysOnUserMessageAcrossToolTurns(t *testin
 		Context: []ai.ContextBlock{{Kind: ai.ContextDynamic, Text: "it is Tuesday"}},
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "how many rows?"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "run_tugql", Arguments: json.RawMessage(`{}`)}}},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "run_tugql", Arguments: jsontext.Value(`{}`)}}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_1", Content: "3 rows"}}},
 		},
 	}
@@ -1127,11 +1128,11 @@ func TestDoRequest_ConnectionErrorIsRetryableUpstream(t *testing.T) {
 }
 
 func TestStream_PayloadMarshalErrorIsFatal(t *testing.T) {
-	// json.Marshal validates a json.RawMessage field's bytes; an invalid
+	// json.Marshal validates a jsontext.Value field's bytes; an invalid
 	// ResponseSchema makes marshalling the request body itself fail before
 	// any HTTP call is attempted.
 	p := New(Config{BaseURL: "http://unused.example", Model: "m"})
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage("not json")}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value("not json")}
 	var lastEvent ai.Event
 	var lastErr error
 	n := 0
@@ -1205,7 +1206,7 @@ func TestStream_EarlyBreakAfterStructuredEvent(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage(`{"type":"object"}`)}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value(`{"type":"object"}`)}
 	var types []ai.EventType
 	for ev, _ := range p.Stream(context.Background(), req) {
 		types = append(types, ev.Type)

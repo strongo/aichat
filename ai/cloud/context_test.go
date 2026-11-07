@@ -2,7 +2,8 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"testing"
@@ -49,7 +50,11 @@ func TestCloudTerminalRefusalsNeverRetryOrFailOver(t *testing.T) {
 		{"quota", http.StatusTooManyRequests, ai.ErrCodeQuota, `{"v":1,"reason":"quota"}`, decision.ErrQuota},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			body, err := json.Marshal(cloudproto.ErrorResponse{Error: ai.Error{Code: tc.code, Message: "refused", Retryable: true}, Limit: json.RawMessage(tc.limit)})
+			var limit jsontext.Value
+			if tc.limit != "" {
+				limit = jsontext.Value(tc.limit)
+			}
+			body, err := json.Marshal(cloudproto.ErrorResponse{Error: ai.Error{Code: tc.code, Message: "refused", Retryable: true}, Limit: limit})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +97,7 @@ func TestCloudTerminalRefusalsNeverRetryOrFailOver(t *testing.T) {
 }
 
 func TestCloudRefusalPreservesOuterDetailsAndTerminalClassification(t *testing.T) {
-	limit := json.RawMessage(`{"v":1,"reason":"model_class","left":2}`)
+	limit := jsontext.Value(`{"v":1,"reason":"model_class","left":2}`)
 	data, err := json.Marshal(cloudproto.ErrorResponse{Error: ai.Error{Code: ai.ErrCodeInvalid, Message: "model unavailable"}, Limit: limit})
 	if err != nil {
 		t.Fatal(err)

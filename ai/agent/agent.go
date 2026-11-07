@@ -6,7 +6,7 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"iter"
@@ -144,7 +144,7 @@ func (l Loop) run(ctx context.Context, req ai.ChatRequest, yield func(ai.Event, 
 
 		var stepCalls []ai.ToolCall
 		var stepUsage *ai.Usage
-		var stepProviderState json.RawMessage
+		var stepProviderState jsontext.Value
 		var stepText strings.Builder
 		stopReason := ""
 		fatalErr := (*ai.Error)(nil)
@@ -347,10 +347,10 @@ func (l Loop) execute(ctx context.Context, call ai.ToolCall) (result ai.ToolResu
 	result.CallID = call.ID
 	// Reject invalid-JSON arguments before ever reaching a Handler -- a
 	// Handler expects call.Arguments to already be valid JSON (it's typed
-	// json.RawMessage), and validating it here once means every Handler
+	// jsontext.Value), and validating it here once means every Handler
 	// doesn't have to. Empty Arguments is fine (a no-argument call);
 	// anything else must be syntactically valid JSON.
-	if len(call.Arguments) > 0 && !json.Valid(call.Arguments) {
+	if len(call.Arguments) > 0 && !call.Arguments.IsValid() {
 		result.IsError = true
 		result.Content = fmt.Sprintf("tool %q: invalid JSON arguments", call.Name)
 		return result, nil

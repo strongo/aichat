@@ -2,7 +2,8 @@ package openaicompat
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -72,7 +73,7 @@ func TestGuardedWireAndLegacyDefault(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var got map[string]json.RawMessage
+				var got map[string]jsontext.Value
 				if err := json.Unmarshal(b, &got); err != nil {
 					t.Fatal(err)
 				}
@@ -113,8 +114,8 @@ func TestGuardedWireAndLegacyDefault(t *testing.T) {
 			req.System = "system"
 			req.Context = []ai.ContextBlock{{Kind: ai.ContextStatic, Name: "skill", Text: "static"}, {Kind: ai.ContextDynamic, Name: "now", Text: "dynamic"}}
 			req.Messages = append([]ai.Message{{Role: ai.RoleAssistant, Text: "history"}}, req.Messages...)
-			req.ResponseSchema = json.RawMessage(`{"type":"object"}`)
-			req.Tools = []ai.Tool{{Name: "lookup", Schema: json.RawMessage(`{"type":"object"}`)}}
+			req.ResponseSchema = jsontext.Value(`{"type":"object"}`)
+			req.Tools = []ai.Tool{{Name: "lookup", Schema: jsontext.Value(`{"type":"object"}`)}}
 			text, _, _, err := ai.Collect(p.Stream(context.Background(), req))
 			if err != nil || text != "ok" || sent.Load() != 1 {
 				t.Fatalf("text=%q err=%v sends=%d", text, err, sent.Load())

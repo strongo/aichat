@@ -2,7 +2,7 @@ package decision_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/strongo/aichat/ai/decision"

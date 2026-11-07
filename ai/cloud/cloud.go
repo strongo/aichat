@@ -7,7 +7,8 @@ package cloud
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -349,7 +350,7 @@ func (c *Client) decide(ctx context.Context, req decision.Request) (decision.Dec
 	defer func() { _ = resp.Body.Close() }()
 
 	var dr cloudproto.DecisionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&dr); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &dr); err != nil {
 		return decision.Decision{}, false, fmt.Errorf("cloud: decode decision response: %w", err)
 	}
 	if !dr.Decided {
@@ -512,7 +513,7 @@ func (c *Client) score(ctx context.Context, req decision.ScoreRequest) (decision
 
 	var sr cloudproto.ScoreResponse
 	// The decode error is not wrapped: it can quote a fragment of the body.
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxScoreResponseBytes)).Decode(&sr); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, maxScoreResponseBytes), &sr); err != nil {
 		return decision.ScoreResult{}, decision.Report{}, errors.New("cloud: ai/score returned a malformed response")
 	}
 	res := decision.ScoreResult{Engine: sr.Engine, Model: sr.Model, Answers: map[string]decision.Answer{}}
@@ -676,8 +677,8 @@ func (c *Client) probeUsage(ctx context.Context) (bool, error) {
 // present, an object (or null).
 func isUsageResponse(body []byte) bool {
 	var obj struct {
-		Product   any             `json:"product"`
-		Allowance json.RawMessage `json:"allowance"`
+		Product   any            `json:"product"`
+		Allowance jsontext.Value `json:"allowance"`
 	}
 	if json.Unmarshal(body, &obj) != nil {
 		return false
@@ -731,7 +732,7 @@ func (c *Client) Usage(ctx context.Context) (cloudproto.UsageResponse, error) {
 	defer func() { _ = resp.Body.Close() }()
 
 	var ur cloudproto.UsageResponse
-	if err := json.NewDecoder(resp.Body).Decode(&ur); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &ur); err != nil {
 		return cloudproto.UsageResponse{}, fmt.Errorf("cloud: decode usage response: %w", err)
 	}
 	return ur, nil
@@ -824,7 +825,7 @@ func decodeErrorBody(resp *http.Response, b []byte) *ai.Error {
 	var er cloudproto.ErrorResponse
 	if err := json.Unmarshal(b, &er); err == nil && er.Error.Code != "" {
 		e := er.Error
-		e.Details = append(json.RawMessage(nil), er.Limit...)
+		e.Details = append(jsontext.Value(nil), er.Limit...)
 		// A server-supplied retryable hint cannot turn a terminal refusal into
 		// another admission attempt. Only rate limits and upstream failures retry.
 		if e.Code == ai.ErrCodeQuota || e.Code == ai.ErrCodeContextChanged || (resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests) {

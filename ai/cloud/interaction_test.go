@@ -2,7 +2,7 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -24,14 +24,14 @@ func TestInteractionContextAndReportUseSameProductAndTurn(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/v0/" + cloudproto.PathChat:
-			if err := json.NewDecoder(r.Body).Decode(&chat); err != nil {
+			if err := json.UnmarshalRead(r.Body, &chat); err != nil {
 				t.Error(err)
 			}
 			w.Header().Set("Content-Type", cloudproto.ContentTypeSSE)
 			_ = cloudproto.WriteEvent(w, ai.Event{Type: ai.EventStarted, Provider: "test", Model: "m1"})
 			_ = cloudproto.WriteEvent(w, ai.Event{Type: ai.EventCompleted})
 		case "/v0/" + cloudproto.PathInteraction:
-			if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+			if err := json.UnmarshalRead(r.Body, &report); err != nil {
 				t.Error(err)
 			}
 			w.WriteHeader(http.StatusAccepted)

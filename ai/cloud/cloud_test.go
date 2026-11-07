@@ -2,7 +2,8 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -118,7 +119,7 @@ func TestDecide_Decided(t *testing.T) {
 				Module: decision.Scored{Value: "calendar", Confidence: 0.9},
 			},
 		}
-		_ = json.NewEncoder(w).Encode(resp)
+		_ = json.MarshalWrite(w, resp)
 	}))
 	defer srv.Close()
 	c := New(Config{BaseURL: srv.URL, Product: "sneat", Token: tokenFunc("t")})
@@ -140,7 +141,7 @@ func TestDecide_Decided(t *testing.T) {
 
 func TestDecide_Abstain(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(cloudproto.DecisionResponse{Decided: false})
+		_ = json.MarshalWrite(w, cloudproto.DecisionResponse{Decided: false})
 	}))
 	defer srv.Close()
 	c := New(Config{BaseURL: srv.URL, Product: "sneat", Token: tokenFunc("t")})
@@ -173,7 +174,7 @@ func TestUsage(t *testing.T) {
 		if r.URL.Path != "/"+cloudproto.PathUsage {
 			t.Errorf("path = %s", r.URL.Path)
 		}
-		_ = json.NewEncoder(w).Encode(cloudproto.UsageResponse{
+		_ = json.MarshalWrite(w, cloudproto.UsageResponse{
 			Product:   "sneat",
 			Allowance: &ai.Allowance{Unit: "tokens", Used: 100, Limit: 1000},
 		})
@@ -353,7 +354,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestStream_MarshalErrorFromInvalidResponseSchema(t *testing.T) {
 	c := New(Config{BaseURL: "https://unused.example/", Product: "sneat", Token: tokenFunc("t")})
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage(`{not valid`)}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value(`{not valid`)}
 	_, _, _, err := ai.Collect(c.Stream(context.Background(), req))
 	var aiErr *ai.Error
 	if !errors.As(err, &aiErr) || aiErr.Code != ai.ErrCodeInvalid {

@@ -3,7 +3,8 @@ package anthropic
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -100,7 +101,7 @@ func TestPreparedFrozenWireAndSharedInfo(t *testing.T) {
 		!strings.Contains(string(captured), "original followup") {
 		t.Fatalf("wrong frozen text-only body: %s", captured)
 	}
-	var body map[string]json.RawMessage
+	var body map[string]jsontext.Value
 	if err := json.Unmarshal(captured, &body); err != nil || string(body["model"]) != `"`+guardedTextModelHaiku45+`"` ||
 		string(body["max_tokens"]) != "17" || string(body["stream"]) != "true" {
 		t.Fatalf("bad final JSON %s: %v", captured, err)
@@ -192,7 +193,7 @@ func TestPreparedRejectsUnpricedShapeBeforeSend(t *testing.T) {
 		{"over cap", func(r *ai.ChatRequest) { r.MaxTokens = 18 }},
 		{"tool", func(r *ai.ChatRequest) { r.Tools = []ai.Tool{{Name: "call"}} }},
 		{"tool choice", func(r *ai.ChatRequest) { r.ToolChoice = ai.ToolChoiceAuto }},
-		{"schema", func(r *ai.ChatRequest) { r.ResponseSchema = json.RawMessage(`{}`) }},
+		{"schema", func(r *ai.ChatRequest) { r.ResponseSchema = jsontext.Value(`{}`) }},
 		{"strict", func(r *ai.ChatRequest) { v := false; r.StrictSchema = &v }},
 		{"reasoning", func(r *ai.ChatRequest) { r.Reasoning = ai.ReasoningLow }},
 		{"no messages", func(r *ai.ChatRequest) { r.Messages = nil }},
@@ -200,7 +201,7 @@ func TestPreparedRejectsUnpricedShapeBeforeSend(t *testing.T) {
 		{"empty text", func(r *ai.ChatRequest) { r.Messages[0].Text = " " }},
 		{"tool calls", func(r *ai.ChatRequest) { r.Messages[0].ToolCalls = []ai.ToolCall{{ID: "call"}} }},
 		{"tool results", func(r *ai.ChatRequest) { r.Messages[0].ToolResults = []ai.ToolResult{{CallID: "call"}} }},
-		{"provider state", func(r *ai.ChatRequest) { r.Messages[0].ProviderState = json.RawMessage(`{}`) }},
+		{"provider state", func(r *ai.ChatRequest) { r.Messages[0].ProviderState = jsontext.Value(`{}`) }},
 		{"context", func(r *ai.ChatRequest) { r.Context[0].Kind = "unknown" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -52,7 +52,8 @@ package typesafe
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -312,7 +313,7 @@ type AskResponse struct {
 }
 
 type wireRequest struct {
-	State     json.RawMessage     `json:"state"`
+	State     jsontext.Value      `json:"state"`
 	Model     string              `json:"model"`
 	Questions map[string]Question `json:"questions"`
 }
@@ -419,7 +420,7 @@ func (c *Client) do(ctx context.Context, req AskRequest) (*AskResponse, Usage, i
 	var out AskResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
 		// Do not wrap err: a JSON syntax error can quote a fragment of the body.
-		return nil, out.Usage, hresp.StatusCode, fmt.Errorf("%w: not JSON of the documented shape", ErrBadResponse)
+		return nil, bodyUsage(raw), hresp.StatusCode, fmt.Errorf("%w: not JSON of the documented shape", ErrBadResponse)
 	}
 	if out.Answers == nil {
 		return nil, out.Usage, hresp.StatusCode, fmt.Errorf("%w: no answers", ErrBadResponse)

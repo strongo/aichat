@@ -2,7 +2,7 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"iter"
@@ -88,7 +88,7 @@ func drain(t *testing.T, seq iter.Seq2[ai.Event, error]) (events []ai.Event, fat
 
 func TestLoop_TwoStepToolUse(t *testing.T) {
 	provider := &fakeProvider{steps: [][]ai.Event{
-		toolCallStep("let me check", ai.ToolCall{ID: "call_1", Name: "run_tugql", Arguments: json.RawMessage(`{"sql":"select 1"}`)}),
+		toolCallStep("let me check", ai.ToolCall{ID: "call_1", Name: "run_tugql", Arguments: jsontext.Value(`{"sql":"select 1"}`)}),
 		toolCallStep("the answer is 1"),
 	}}
 	var handlerCalls int
@@ -555,7 +555,7 @@ func TestLoop_TruncatedResponseWithToolCallIsFatalNeverRunsHandler(t *testing.T)
 	provider := &fakeProvider{steps: [][]ai.Event{
 		{
 			{Type: ai.EventStarted},
-			{Type: ai.EventToolCall, ToolCall: &ai.ToolCall{ID: "call_1", Name: "noop", Arguments: json.RawMessage(`{"partial":`)}},
+			{Type: ai.EventToolCall, ToolCall: &ai.ToolCall{ID: "call_1", Name: "noop", Arguments: jsontext.Value(`{"partial":`)}},
 			{Type: ai.EventCompleted, StopReason: ai.StopReasonLength},
 		},
 	}}
@@ -580,7 +580,7 @@ func TestLoop_TruncatedResponseWithToolCallIsFatalNeverRunsHandler(t *testing.T)
 
 func TestLoop_InvalidJSONArgumentsBecomeIsErrorWithoutCallingHandler(t *testing.T) {
 	provider := &fakeProvider{steps: [][]ai.Event{
-		toolCallStep("", ai.ToolCall{ID: "call_1", Name: "noop", Arguments: json.RawMessage(`{not valid json`)}),
+		toolCallStep("", ai.ToolCall{ID: "call_1", Name: "noop", Arguments: jsontext.Value(`{not valid json`)}),
 		toolCallStep("ok"),
 	}}
 	var handlerCalled bool
@@ -670,7 +670,7 @@ func TestLoop_ConsumerStopsIterationAtEachEventType(t *testing.T) {
 		// return }" branch.
 		{"NonFatalError", []ai.Event{{Type: ai.EventStarted}, {Type: ai.EventError, Error: &ai.Error{Code: ai.ErrCodeUpstream, Message: "diag"}}, {Type: ai.EventCompleted}}, ai.EventError},
 		// EventStructured has no explicit case in run()'s switch -> default.
-		{"DefaultUnknownType", []ai.Event{{Type: ai.EventStarted}, {Type: ai.EventStructured, Structured: json.RawMessage(`{}`)}}, ai.EventStructured},
+		{"DefaultUnknownType", []ai.Event{{Type: ai.EventStarted}, {Type: ai.EventStructured, Structured: jsontext.Value(`{}`)}}, ai.EventStructured},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

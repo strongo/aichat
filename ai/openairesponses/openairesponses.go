@@ -13,7 +13,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -72,7 +73,7 @@ type Provider struct {
 // marshal-error path deterministically -- Config/ai.ChatRequest never carry
 // a Go value json.Marshal itself rejects (chan/func/complex), so that path
 // is otherwise unreachable through the public API.
-var marshalJSON = json.Marshal
+var marshalJSON = func(v any) ([]byte, error) { return json.Marshal(v) }
 
 // New builds a Provider. It panics if BaseURL is empty.
 func New(cfg Config) *Provider {
@@ -104,7 +105,7 @@ type inputItem struct {
 	// / Event.ProviderState) replayed onto the wire VERBATIM -- see
 	// buildInput's ProviderState-replay branch. It takes priority over
 	// every other field.
-	raw json.RawMessage
+	raw jsontext.Value
 
 	kind      string // "message" | "function_call" | "function_call_output"
 	role      string
@@ -129,7 +130,7 @@ func functionCallOutputItem(callID, output string) inputItem {
 
 // rawInputItem wraps a captured output item to be replayed verbatim (see
 // buildInput).
-func rawInputItem(raw json.RawMessage) inputItem { return inputItem{raw: raw} }
+func rawInputItem(raw jsontext.Value) inputItem { return inputItem{raw: raw} }
 
 // MarshalJSON dispatches on kind so each item type gets exactly its own
 // required fields (see the inputItem doc for why this isn't one struct with
@@ -161,11 +162,11 @@ func (it inputItem) MarshalJSON() ([]byte, error) {
 }
 
 type toolDef struct {
-	Type        string          `json:"type"`
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Parameters  json.RawMessage `json:"parameters,omitempty"`
-	Strict      bool            `json:"strict"`
+	Type        string         `json:"type"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  jsontext.Value `json:"parameters,omitzero"`
+	Strict      bool           `json:"strict"`
 }
 
 type namedToolChoice struct {
@@ -178,10 +179,10 @@ type reasoningOpt struct {
 }
 
 type jsonSchemaFormat struct {
-	Type   string          `json:"type"`
-	Name   string          `json:"name"`
-	Schema json.RawMessage `json:"schema"`
-	Strict bool            `json:"strict"`
+	Type   string         `json:"type"`
+	Name   string         `json:"name"`
+	Schema jsontext.Value `json:"schema"`
+	Strict bool           `json:"strict"`
 }
 
 type textOpt struct {
@@ -201,8 +202,8 @@ type responseRequestBody struct {
 	Input           []inputItem `json:"input"`
 	Instructions    string      `json:"instructions,omitempty"`
 	Stream          bool        `json:"stream"`
-	MaxOutputTokens int         `json:"max_output_tokens,omitempty"`
-	Tools           []toolDef   `json:"tools,omitempty"`
+	MaxOutputTokens int         `json:"max_output_tokens,omitzero,omitempty"`
+	Tools           []toolDef   `json:"tools,omitzero,omitempty"`
 	// ToolChoice is either a bare string ("auto"|"none"|"required") or a
 	// namedToolChoice{"type":"function","name":...} (Responses API keeps
 	// tool_choice flat, unlike Chat Completions' nested function object).
@@ -273,14 +274,14 @@ type responseObj struct {
 // silently drop every field this adapter doesn't itself model (e.g. a
 // reasoning item's `encrypted_content`/`summary`), corrupting the replay.
 type sseEvent struct {
-	Type      string          `json:"type"`
-	Response  *responseObj    `json:"response,omitempty"`
-	ItemID    string          `json:"item_id,omitempty"`
-	Item      json.RawMessage `json:"item,omitempty"`
-	Delta     string          `json:"delta,omitempty"`
-	Arguments string          `json:"arguments,omitempty"`
-	Code      string          `json:"code,omitempty"`
-	Message   string          `json:"message,omitempty"`
+	Type      string         `json:"type"`
+	Response  *responseObj   `json:"response,omitempty"`
+	ItemID    string         `json:"item_id,omitempty"`
+	Item      jsontext.Value `json:"item,omitzero"`
+	Delta     string         `json:"delta,omitempty"`
+	Arguments string         `json:"arguments,omitempty"`
+	Code      string         `json:"code,omitempty"`
+	Message   string         `json:"message,omitempty"`
 }
 
 type apiErrorBody struct {
@@ -439,7 +440,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 		sc.Split(sse.ScanLines)
 		asm := newCallAssembler()
 		var usage *ai.Usage
-		var providerItems []json.RawMessage
+		var providerItems []jsontext.Value
 		sawTerminal := false
 		sawRefusal := false
 		stopReason := ai.StopReasonEnd
@@ -500,7 +501,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 				// ProviderState replay (REQ: openairesponses-adapter, B1)
 				// -- not just function_call items.
 				if len(ev.Item) > 0 {
-					providerItems = append(providerItems, append(json.RawMessage(nil), ev.Item...))
+					providerItems = append(providerItems, append(jsontext.Value(nil), ev.Item...))
 				}
 				item := decodeOutputItem(ev.Item)
 				if item != nil && item.Type == "function_call" {
@@ -593,7 +594,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 
 		if wantStructured && structuredBuf.Len() > 0 {
 			raw := extractJSON(structuredBuf.String())
-			if !yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(raw)}, nil) {
+			if !yield(ai.Event{Type: ai.EventStructured, Structured: jsontext.Value(raw)}, nil) {
 				return
 			}
 		}
@@ -605,10 +606,10 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 			}
 		}
 
-		var providerState json.RawMessage
+		var providerState jsontext.Value
 		if len(providerItems) > 0 {
 			callIDs := asm.synthesizedCallIDs()
-			sanitized := make([]json.RawMessage, len(providerItems))
+			sanitized := make([]jsontext.Value, len(providerItems))
 			for i, raw := range providerItems {
 				sanitized[i] = sanitizeProviderItem(raw, callIDs)
 			}
@@ -625,7 +626,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 // than erroring the whole stream over a field this adapter merely uses for
 // tool-call assembly (ProviderState replay uses the untouched raw bytes
 // instead -- see evOutputItemDone).
-func decodeOutputItem(raw json.RawMessage) *outputItem {
+func decodeOutputItem(raw jsontext.Value) *outputItem {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -660,8 +661,8 @@ func decodeOutputItem(raw json.RawMessage) *outputItem {
 // callIDs is keyed by item id (callAssembler.synthesizedCallIDs()), not by
 // call_id. A raw item that fails to parse as a JSON object is returned
 // unmodified (best-effort; still valid JSON, just not sanitized).
-func sanitizeProviderItem(raw json.RawMessage, callIDs map[string]string) json.RawMessage {
-	var fields map[string]json.RawMessage
+func sanitizeProviderItem(raw jsontext.Value, callIDs map[string]string) jsontext.Value {
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return raw
 	}
@@ -690,7 +691,7 @@ func sanitizeProviderItem(raw json.RawMessage, callIDs map[string]string) json.R
 
 // isReasoningRawItem reports whether raw (a captured output item) is a
 // reasoning item, by its wire `type`.
-func isReasoningRawItem(raw json.RawMessage) bool {
+func isReasoningRawItem(raw jsontext.Value) bool {
 	var head struct {
 		Type string `json:"type"`
 	}
@@ -799,7 +800,7 @@ func (a *callAssembler) calls() []ai.ToolCall {
 		if args == "" {
 			args = "{}"
 		}
-		call.Arguments = json.RawMessage(args)
+		call.Arguments = jsontext.Value(args)
 		out = append(out, call)
 	}
 	return out
@@ -1110,7 +1111,7 @@ func buildInput(req ai.ChatRequest) []inputItem {
 		}
 
 		if len(m.ProviderState) > 0 && i > lastUserIdx {
-			var replay []json.RawMessage
+			var replay []jsontext.Value
 			if err := json.Unmarshal(m.ProviderState, &replay); err == nil && len(replay) > 0 {
 				for _, raw := range replay {
 					items = append(items, rawInputItem(raw))
@@ -1125,7 +1126,7 @@ func buildInput(req ai.ChatRequest) []inputItem {
 		for _, tc := range m.ToolCalls {
 			args := tc.Arguments
 			if len(args) == 0 {
-				args = json.RawMessage("{}")
+				args = jsontext.Value("{}")
 			}
 			items = append(items, functionCallItem(tc.ID, tc.Name, string(args)))
 		}

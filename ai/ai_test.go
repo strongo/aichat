@@ -1,7 +1,7 @@
 package ai
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"iter"
 	"testing"
@@ -77,7 +77,7 @@ func TestCollect_TextAndUsage(t *testing.T) {
 }
 
 func TestCollect_Structured(t *testing.T) {
-	raw := json.RawMessage(`{"a":1}`)
+	raw := jsontext.Value(`{"a":1}`)
 	s := seq(
 		ev(Event{Type: EventStarted}),
 		ev(Event{Type: EventTextDelta, Text: `{"a":1}`}),

@@ -2,7 +2,8 @@ package llmdecider
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -65,7 +66,7 @@ func (d *Decider) Score(ctx context.Context, req decision.ScoreRequest) (decisio
 		Model:          d.opts.Model,
 		System:         scoreSystemPrompt,
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: string(payload)}},
-		ResponseSchema: json.RawMessage(scoreSchema),
+		ResponseSchema: jsontext.Value(scoreSchema),
 		Metadata:       map[string]string{"path": "score"},
 	})
 	if err != nil {

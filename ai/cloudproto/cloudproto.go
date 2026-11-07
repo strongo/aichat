@@ -79,7 +79,8 @@ package cloudproto
 
 import (
 	"bufio"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"iter"
@@ -170,8 +171,8 @@ type UsageResponse struct {
 
 // ErrorResponse is the JSON body of a non-2xx response.
 type ErrorResponse struct {
-	Error ai.Error        `json:"error"`
-	Limit json.RawMessage `json:"limit,omitempty"`
+	Error ai.Error       `json:"error"`
+	Limit jsontext.Value `json:"limit,omitzero"`
 }
 
 // WriteEvent writes one event in SSE framing. Callers flush after each call.

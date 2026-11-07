@@ -2,7 +2,8 @@ package llmdecider
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -28,7 +29,7 @@ func libraryScoreRequest() decision.ScoreRequest {
 func scoresLLM(t *testing.T, body string) *fakeLLM {
 	t.Helper()
 	return &fakeLLM{events: []ai.Event{
-		{Type: ai.EventStructured, Structured: json.RawMessage(body)},
+		{Type: ai.EventStructured, Structured: jsontext.Value(body)},
 		{Type: ai.EventUsage, Usage: &ai.Usage{InputTokens: 210, OutputTokens: 40}},
 		{Type: ai.EventCompleted},
 	}}

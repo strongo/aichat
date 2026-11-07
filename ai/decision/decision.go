@@ -87,7 +87,7 @@ package decision
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -449,20 +449,20 @@ type Attempt struct {
 
 // attemptWire is the JSON form of an Attempt.
 type attemptWire struct {
-	Provider  string        `json:"provider"`
-	Outcome   string        `json:"outcome"`
-	Detail    string        `json:"detail,omitempty"`
-	Latency   time.Duration `json:"latency"` // legacy, nanoseconds
-	LatencyMs *int64        `json:"latencyMs,omitempty"`
-	Role      string        `json:"role,omitempty"`
-	Usage     *Usage        `json:"usage,omitempty"`
+	Provider  string `json:"provider"`
+	Outcome   string `json:"outcome"`
+	Detail    string `json:"detail,omitempty"`
+	Latency   int64  `json:"latency"` // legacy, nanoseconds
+	LatencyMs *int64 `json:"latencyMs,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Usage     *Usage `json:"usage,omitempty"`
 }
 
 // MarshalJSON writes Latency as the integer "latencyMs" and, for readers that
 // predate it, as the legacy "latency" in nanoseconds.
 func (a Attempt) MarshalJSON() ([]byte, error) {
 	ms := a.Latency.Milliseconds()
-	return json.Marshal(attemptWire{a.Provider, a.Outcome, a.Detail, a.Latency, &ms, a.Role, a.Usage})
+	return json.Marshal(attemptWire{a.Provider, a.Outcome, a.Detail, a.Latency.Nanoseconds(), &ms, a.Role, a.Usage})
 }
 
 // UnmarshalJSON reads "latencyMs" when present, else the legacy "latency".
@@ -471,7 +471,7 @@ func (a *Attempt) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
-	*a = Attempt{Provider: w.Provider, Outcome: w.Outcome, Detail: w.Detail, Latency: w.Latency, Role: w.Role, Usage: w.Usage}
+	*a = Attempt{Provider: w.Provider, Outcome: w.Outcome, Detail: w.Detail, Latency: time.Duration(w.Latency), Role: w.Role, Usage: w.Usage}
 	if w.LatencyMs != nil {
 		a.Latency = time.Duration(*w.LatencyMs) * time.Millisecond
 	}

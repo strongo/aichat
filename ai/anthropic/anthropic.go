@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -94,9 +95,9 @@ type contentBlock struct {
 	Text         string        `json:"text,omitempty"`
 	CacheControl *cacheControl `json:"cache_control,omitempty"`
 	// tool_use
-	ID    string          `json:"id,omitempty"`
-	Name  string          `json:"name,omitempty"`
-	Input json.RawMessage `json:"input,omitempty"`
+	ID    string         `json:"id,omitempty"`
+	Name  string         `json:"name,omitempty"`
+	Input jsontext.Value `json:"input,omitzero"`
 	// tool_result (Content, not Text: the wire field is "content")
 	ToolUseID string `json:"tool_use_id,omitempty"`
 	Content   string `json:"content,omitempty"`
@@ -145,14 +146,14 @@ type cacheControl struct {
 // empty "" text still round-trips as an explicit empty string rather than
 // silently vanishing from the replayed block.
 type providerStateBlock struct {
-	Type      string          `json:"type"`
-	Thinking  string          `json:"thinking"`
-	Signature string          `json:"signature"`
-	Data      string          `json:"data,omitempty"`
-	Text      string          `json:"text,omitempty"`
-	ID        string          `json:"id,omitempty"`
-	Name      string          `json:"name,omitempty"`
-	Input     json.RawMessage `json:"input,omitempty"`
+	Type      string         `json:"type"`
+	Thinking  string         `json:"thinking"`
+	Signature string         `json:"signature"`
+	Data      string         `json:"data,omitempty"`
+	Text      string         `json:"text,omitempty"`
+	ID        string         `json:"id,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	Input     jsontext.Value `json:"input,omitzero"`
 }
 
 // knownProviderStateBlockTypes gates buildMessages' replay of an
@@ -175,9 +176,9 @@ type wireMessage struct {
 }
 
 type toolDef struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"input_schema"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	InputSchema jsontext.Value `json:"input_schema"`
 }
 
 // toolChoiceWire: Type is "auto"|"any"|"none"|"tool"; Name is set only when
@@ -656,7 +657,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 
 	if wantStructured && textBuf.Len() > 0 {
 		raw := extractJSON(textBuf.String())
-		if !yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(raw)}, nil) {
+		if !yield(ai.Event{Type: ai.EventStructured, Structured: jsontext.Value(raw)}, nil) {
 			return
 		}
 	}
@@ -688,7 +689,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 	case "pause_turn":
 		stopReason = ai.StopReasonPauseTurn
 	}
-	var providerState json.RawMessage
+	var providerState jsontext.Value
 	if len(blockOrder) > 0 {
 		ordered := make([]providerStateBlock, 0, len(blockOrder))
 		for _, idx := range blockOrder {
@@ -704,7 +705,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 				// need to special-case it either.
 				input := call.Arguments
 				if len(input) == 0 {
-					input = json.RawMessage("{}")
+					input = jsontext.Value("{}")
 				}
 				blk.Input = input
 			}
@@ -1039,7 +1040,7 @@ func buildMessages(req ai.ChatRequest) []wireMessage {
 					// input for a no-argument tool_use block.
 					input := b.Input
 					if b.Type == "tool_use" && len(input) == 0 {
-						input = json.RawMessage("{}")
+						input = jsontext.Value("{}")
 					}
 					blocks = append(blocks, contentBlock{
 						Type: b.Type, Text: b.Text, ID: b.ID, Name: b.Name, Input: input,
@@ -1063,7 +1064,7 @@ func buildMessages(req ai.ChatRequest) []wireMessage {
 			for _, tc := range m.ToolCalls {
 				input := tc.Arguments
 				if len(input) == 0 {
-					input = json.RawMessage("{}")
+					input = jsontext.Value("{}")
 				}
 				blocks = append(blocks, contentBlock{Type: "tool_use", ID: tc.ID, Name: tc.Name, Input: input})
 			}

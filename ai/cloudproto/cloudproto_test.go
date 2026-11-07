@@ -2,7 +2,8 @@ package cloudproto
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -47,7 +48,7 @@ func TestWriteReadEvents_RoundTrip(t *testing.T) {
 func TestWriteReadEvents_ToolCallRoundTrip(t *testing.T) {
 	events := []ai.Event{
 		{Type: ai.EventStarted, Provider: "anthropic", Model: "claude-haiku-4-5"},
-		{Type: ai.EventToolCall, ToolCall: &ai.ToolCall{ID: "call_1", Name: "lookup", Arguments: json.RawMessage(`{"q":"x"}`)}},
+		{Type: ai.EventToolCall, ToolCall: &ai.ToolCall{ID: "call_1", Name: "lookup", Arguments: jsontext.Value(`{"q":"x"}`)}},
 		{Type: ai.EventCompleted, StopReason: ai.StopReasonToolCalls},
 	}
 	var buf bytes.Buffer
@@ -114,7 +115,7 @@ func TestReadEvents_MultiLineData(t *testing.T) {
 	// A JSON payload split across multiple `data:` lines must be joined with
 	// '\n' before parsing, per the SSE spec.
 	text := "line one\nline two"
-	structured := json.RawMessage(`{"a":1}`)
+	structured := jsontext.Value(`{"a":1}`)
 	payload, err := json.Marshal(ai.Event{Type: ai.EventTextDelta, Text: text, Structured: structured})
 	if err != nil {
 		t.Fatal(err)
@@ -322,9 +323,9 @@ func TestWriteEvent_WriteError(t *testing.T) {
 }
 
 func TestWriteEvent_MarshalError(t *testing.T) {
-	// json.Marshal validates a json.RawMessage field's bytes as JSON; an
+	// json.Marshal validates a jsontext.Value field's bytes as JSON; an
 	// invalid payload makes Marshal itself fail before any Write happens.
-	ev := ai.Event{Type: ai.EventStructured, Structured: json.RawMessage("not json")}
+	ev := ai.Event{Type: ai.EventStructured, Structured: jsontext.Value("not json")}
 	var buf bytes.Buffer
 	err := WriteEvent(&buf, ev)
 	if err == nil {

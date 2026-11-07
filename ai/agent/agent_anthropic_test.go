@@ -2,7 +2,8 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -76,7 +77,7 @@ func TestLoop_AnthropicThinkingBlockReplayedBeforeToolUse(t *testing.T) {
 	_, err := drain(t, loop.Run(context.Background(), ai.ChatRequest{
 		Reasoning: ai.ReasoningMedium,
 		Messages:  []ai.Message{{Role: ai.RoleUser, Text: "how many?"}},
-		Tools:     []ai.Tool{{Name: "run_tugql", Schema: json.RawMessage(`{"type":"object"}`)}},
+		Tools:     []ai.Tool{{Name: "run_tugql", Schema: jsontext.Value(`{"type":"object"}`)}},
 	}))
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -191,7 +192,7 @@ func TestLoop_AnthropicNoArgToolCallReplaysNonEmptyInput(t *testing.T) {
 
 	_, err := drain(t, loop.Run(context.Background(), ai.ChatRequest{
 		Messages: []ai.Message{{Role: ai.RoleUser, Text: "how many tables?"}},
-		Tools:    []ai.Tool{{Name: "list_tables", Schema: json.RawMessage(`{"type":"object"}`)}},
+		Tools:    []ai.Tool{{Name: "list_tables", Schema: jsontext.Value(`{"type":"object"}`)}},
 	}))
 	if err != nil {
 		t.Fatalf("Run: %v", err)

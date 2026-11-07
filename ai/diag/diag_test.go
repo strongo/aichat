@@ -3,7 +3,8 @@ package diag
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -104,7 +105,7 @@ func TestLog_PopulatedTurnNeverLeaksASentinelUserString(t *testing.T) {
 	}
 	Log(context.Background(), logger, turn)
 
-	b, err := json.Marshal(turn)
+	b, err := json.Marshal(turn, jsonv1.FormatDurationAsNano(true))
 	if err != nil {
 		t.Fatal(err)
 	}

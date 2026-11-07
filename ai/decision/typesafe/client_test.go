@@ -2,7 +2,7 @@ package typesafe
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strings"
@@ -253,7 +253,7 @@ func TestAsk_RequestConstructionErrors(t *testing.T) {
 }
 
 func TestQuestionConstructorsEncode(t *testing.T) {
-	b, _ := json.Marshal(map[string]Question{"s": Score("rate", "low", "high"), "n": Noul("yes?")})
+	b, _ := json.Marshal(map[string]Question{"s": Score("rate", "low", "high"), "n": Noul("yes?")}, json.Deterministic(true))
 	want := `{"n":{"type":"noul","instructions":"yes?"},"s":{"type":"score","instructions":"rate","criteria":["low","high"]}}`
 	if string(b) != want {
 		t.Fatalf("%s", b)

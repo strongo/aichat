@@ -2,7 +2,8 @@ package llmdecider
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"iter"
 	"strings"
@@ -15,7 +16,7 @@ import (
 )
 
 func TestDecisionSchema_IsValidJSON(t *testing.T) {
-	if !json.Valid([]byte(decisionSchema)) {
+	if !jsontext.Value(decisionSchema).IsValid() {
 		t.Fatal("decisionSchema is not valid JSON")
 	}
 }
@@ -83,8 +84,8 @@ func walkStrict(t *testing.T, path string, node map[string]any) {
 
 func TestDecisionSchema_MatchesFields(t *testing.T) {
 	var parsed struct {
-		Properties map[string]json.RawMessage `json:"properties"`
-		Required   []string                   `json:"required"`
+		Properties map[string]jsontext.Value `json:"properties"`
+		Required   []string                  `json:"required"`
 	}
 	if err := json.Unmarshal([]byte(decisionSchema), &parsed); err != nil {
 		t.Fatal(err)
@@ -114,7 +115,7 @@ func TestDecisionSchema_MatchesFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var asMap map[string]json.RawMessage
+	var asMap map[string]jsontext.Value
 	if err := json.Unmarshal(b, &asMap); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +164,7 @@ func taxonomy() decision.Taxonomy {
 }
 
 func TestDecide_ParsesStructuredEvent(t *testing.T) {
-	raw := json.RawMessage(`{"module":{"value":"calendar","confidence":0.9},"intent":{"value":"show","confidence":0.8},"interaction":"command","canHandleDeterministically":true,"needsLLM":false}`)
+	raw := jsontext.Value(`{"module":{"value":"calendar","confidence":0.9},"intent":{"value":"show","confidence":0.8},"interaction":"command","canHandleDeterministically":true,"needsLLM":false}`)
 	llm := &fakeLLM{events: []ai.Event{
 		{Type: ai.EventStarted},
 		{Type: ai.EventTextDelta, Text: "some prose"},
@@ -289,7 +290,7 @@ func TestDecide_UnmarshalErrorOnTypeMismatch(t *testing.T) {
 	// Valid JSON that doesn't fit wireDecision's shape (module must be an
 	// object, not a string) must surface as the "malformed decision JSON"
 	// error, distinct from the "no parseable text" case.
-	raw := json.RawMessage(`{"module":"not-an-object"}`)
+	raw := jsontext.Value(`{"module":"not-an-object"}`)
 	llm := &fakeLLM{events: []ai.Event{
 		{Type: ai.EventStructured, Structured: raw},
 		{Type: ai.EventCompleted},
@@ -305,7 +306,7 @@ func TestDecide_UnmarshalErrorOnTypeMismatch(t *testing.T) {
 }
 
 func TestDecide_ReferenceSlotsAndPresentationRoundTrip(t *testing.T) {
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"module":{"value":"calendar","confidence":0.9},
 		"intent":{"value":"show","confidence":0.8},
 		"interaction":"command",
@@ -334,7 +335,7 @@ func TestDecide_ReferenceSlotsAndPresentationRoundTrip(t *testing.T) {
 }
 
 func TestDecide_ReferenceWithEmptyKindOmitted(t *testing.T) {
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"module":{"value":"calendar","confidence":0.9},
 		"intent":{"value":"show","confidence":0.8},
 		"interaction":"command",
@@ -431,7 +432,7 @@ func TestDecide_InteractionConfidenceIsSelfReportedAndZeroWhenAbsent(t *testing.
 		"absent":   {`{"module":{"value":"calendar","confidence":0.9},"intent":{"value":"show","confidence":0.9},"interaction":"command"}`, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			llm := &fakeLLM{events: []ai.Event{{Type: ai.EventStructured, Structured: json.RawMessage(tc.body)}, {Type: ai.EventCompleted}}}
+			llm := &fakeLLM{events: []ai.Event{{Type: ai.EventStructured, Structured: jsontext.Value(tc.body)}, {Type: ai.EventCompleted}}}
 			d, ok, err := New(llm, Options{}).Decide(context.Background(), decision.Request{Text: "x", Taxonomy: taxonomy()})
 			if err != nil || !ok || d.InteractionConfidence != tc.want || d.Calibrated || d.Provenance() != decision.ProvenanceSelfReported || d.Actionable() {
 				t.Fatalf("d=%+v ok=%v err=%v", d, ok, err)
@@ -449,7 +450,7 @@ func TestDecide_InteractionConfidenceIsSelfReportedAndZeroWhenAbsent(t *testing.
 func TestDecide_ConfirmationFromTheLLMIsGatedByThePolicy(t *testing.T) {
 	yes := func(conf string) *Decider {
 		body := `{"module":{"value":"","confidence":0},"intent":{"value":"","confidence":0},"interaction":"confirmation"` + conf + `}`
-		return New(&fakeLLM{events: []ai.Event{{Type: ai.EventStructured, Structured: json.RawMessage(body)}, {Type: ai.EventCompleted}}}, Options{})
+		return New(&fakeLLM{events: []ai.Event{{Type: ai.EventStructured, Structured: jsontext.Value(body)}, {Type: ai.EventCompleted}}}, Options{})
 	}
 	nar := decision.NarrowingPolicy()
 	if d, ok, tr := (decision.Chain{Providers: []decision.Provider{yes("")}, Policy: &nar}).Decide(context.Background(), decision.Request{Text: "yes", Taxonomy: taxonomy()}); ok {

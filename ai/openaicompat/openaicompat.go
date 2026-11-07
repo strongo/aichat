@@ -7,7 +7,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -127,9 +128,9 @@ type wireToolCallFunc struct {
 }
 
 type toolFunctionDef struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  jsontext.Value `json:"parameters,omitzero"`
 }
 
 type toolDef struct {
@@ -145,9 +146,9 @@ type namedToolChoice struct {
 }
 
 type jsonSchemaFormat struct {
-	Name   string          `json:"name"`
-	Schema json.RawMessage `json:"schema"`
-	Strict bool            `json:"strict"`
+	Name   string         `json:"name"`
+	Schema jsontext.Value `json:"schema"`
+	Strict bool           `json:"strict"`
 }
 
 type responseFormat struct {
@@ -164,8 +165,8 @@ type chatRequestBody struct {
 	Messages            []chatMessage   `json:"messages"`
 	Stream              bool            `json:"stream"`
 	StreamOptions       *streamOptions  `json:"stream_options,omitempty"`
-	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
-	MaxTokens           int             `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int             `json:"max_completion_tokens,omitzero,omitempty"`
+	MaxTokens           int             `json:"max_tokens,omitzero,omitempty"`
 	ResponseFormat      *responseFormat `json:"response_format,omitempty"`
 	Tools               []toolDef       `json:"tools,omitempty"`
 	// ToolChoice is either a bare string ("auto"|"none"|"required") or a
@@ -430,7 +431,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 
 	if wantStructured && structuredBuf.Len() > 0 {
 		raw := extractJSON(structuredBuf.String())
-		if !yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(raw)}, nil) {
+		if !yield(ai.Event{Type: ai.EventStructured, Structured: jsontext.Value(raw)}, nil) {
 			return
 		}
 	}
@@ -726,7 +727,7 @@ func buildMessages(req ai.ChatRequest) []chatMessage {
 			for i, tc := range m.ToolCalls {
 				args := tc.Arguments
 				if len(args) == 0 {
-					args = json.RawMessage("{}") // m1: empty arguments -> "{}"
+					args = jsontext.Value("{}") // m1: empty arguments -> "{}"
 				}
 				wm.ToolCalls[i] = wireToolCall{
 					ID:   tc.ID,

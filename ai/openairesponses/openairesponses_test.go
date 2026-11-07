@@ -2,7 +2,8 @@ package openairesponses
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -54,7 +55,7 @@ type wireRequestBody struct {
 
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
-	b, err := json.Marshal(v)
+	b, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +260,7 @@ func TestStream_DynamicContextDroppedWithoutUserMessage(t *testing.T) {
 	req := ai.ChatRequest{
 		Context: []ai.ContextBlock{{Scope: "s", Kind: ai.ContextDynamic, Name: "now", Text: "now=2026"}},
 		Messages: []ai.Message{
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "f", Arguments: json.RawMessage(`{}`)}}},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "f", Arguments: jsontext.Value(`{}`)}}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "c1", Content: "ok"}}},
 		},
 	}
@@ -289,7 +290,7 @@ func TestStream_ToolCallsAndResultsRoundtrip(t *testing.T) {
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "weather?"},
 			{Role: ai.RoleAssistant, Text: "checking", ToolCalls: []ai.ToolCall{
-				{ID: "call_1", Name: "get_weather", Arguments: json.RawMessage(`{"city":"Rome"}`)},
+				{ID: "call_1", Name: "get_weather", Arguments: jsontext.Value(`{"city":"Rome"}`)},
 				{ID: "call_2", Name: "noop"},
 			}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{
@@ -351,7 +352,7 @@ func TestStream_ToolsAndToolChoice(t *testing.T) {
 			p := New(Config{BaseURL: srv.URL, Model: "m"})
 			req := ai.ChatRequest{
 				Messages:   []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
-				Tools:      []ai.Tool{{Name: "get_weather", Description: "d", Schema: json.RawMessage(`{"type":"object"}`)}},
+				Tools:      []ai.Tool{{Name: "get_weather", Description: "d", Schema: jsontext.Value(`{"type":"object"}`)}},
 				ToolChoice: tc.choice,
 			}
 			_, _, _, err := ai.Collect(p.Stream(context.Background(), req))
@@ -361,8 +362,8 @@ func TestStream_ToolsAndToolChoice(t *testing.T) {
 			if len(gotBody.Tools) != 1 || gotBody.Tools[0].Type != "function" || gotBody.Tools[0].Name != "get_weather" || gotBody.Tools[0].Strict {
 				t.Errorf("Tools = %+v", gotBody.Tools)
 			}
-			gotJSON, _ := json.Marshal(gotBody.ToolChoice)
-			wantJSON, _ := json.Marshal(tc.wantAny)
+			gotJSON, _ := json.Marshal(gotBody.ToolChoice, json.Deterministic(true))
+			wantJSON, _ := json.Marshal(tc.wantAny, json.Deterministic(true))
 			if string(gotJSON) != string(wantJSON) {
 				t.Errorf("ToolChoice = %s, want %s", gotJSON, wantJSON)
 			}
@@ -436,7 +437,7 @@ func TestStream_ResponseSchemaStrictDefaultAndFencedJSON(t *testing.T) {
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
 	req := ai.ChatRequest{
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
-		ResponseSchema: json.RawMessage(`{"type":"object"}`),
+		ResponseSchema: jsontext.Value(`{"type":"object"}`),
 	}
 	_, structured, _, err := ai.Collect(p.Stream(context.Background(), req))
 	if err != nil {
@@ -464,7 +465,7 @@ func TestStream_StrictSchemaOptOut(t *testing.T) {
 	no := false
 	req := ai.ChatRequest{
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
-		ResponseSchema: json.RawMessage(`{"type":"object"}`),
+		ResponseSchema: jsontext.Value(`{"type":"object"}`),
 		StrictSchema:   &no,
 	}
 	_, _, _, err := ai.Collect(p.Stream(context.Background(), req))
@@ -487,7 +488,7 @@ func TestStream_TruncatedStructuredResponseFatal(t *testing.T) {
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
 	req := ai.ChatRequest{
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
-		ResponseSchema: json.RawMessage(`{"type":"object"}`),
+		ResponseSchema: jsontext.Value(`{"type":"object"}`),
 	}
 	_, _, _, err := ai.Collect(p.Stream(context.Background(), req))
 	if err == nil {
@@ -961,7 +962,7 @@ func TestStream_ConsumerStopsAtStructured(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, Model: "m"})
-	req := ai.ChatRequest{Messages: []ai.Message{{Role: ai.RoleUser, Text: "hi"}}, ResponseSchema: json.RawMessage(`{}`)}
+	req := ai.ChatRequest{Messages: []ai.Message{{Role: ai.RoleUser, Text: "hi"}}, ResponseSchema: jsontext.Value(`{}`)}
 	for ev := range p.Stream(context.Background(), req) {
 		if ev.Type == ai.EventStructured {
 			return
@@ -1368,16 +1369,16 @@ func TestAgentLoop_SynthesizedCallIDInjectedIntoReplayedFunctionCall(t *testing.
 }
 
 func TestBuildInput_ProviderStateReplayScopedToCurrentLoopOnly(t *testing.T) {
-	earlierState := json.RawMessage(`[{"type":"reasoning","id":"rs0","encrypted_content":"earlier"}]`)
-	currentState := json.RawMessage(`[{"type":"reasoning","id":"rs1","encrypted_content":"current"}]`)
+	earlierState := jsontext.Value(`[{"type":"reasoning","id":"rs0","encrypted_content":"earlier"}]`)
+	currentState := jsontext.Value(`[{"type":"reasoning","id":"rs1","encrypted_content":"current"}]`)
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "first"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c0", Name: "f", Arguments: json.RawMessage(`{}`)}}, ProviderState: earlierState},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c0", Name: "f", Arguments: jsontext.Value(`{}`)}}, ProviderState: earlierState},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "c0", Content: "ok"}}},
 			{Role: ai.RoleAssistant, Text: "sure, one sec"},
 			{Role: ai.RoleUser, Text: "second"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "g", Arguments: json.RawMessage(`{}`)}}, ProviderState: currentState},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "g", Arguments: jsontext.Value(`{}`)}}, ProviderState: currentState},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "c1", Content: "ok2"}}},
 		},
 	}
@@ -1417,7 +1418,7 @@ func TestBuildInput_UnparsableProviderStateFallsBackToLegacy(t *testing.T) {
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
-			{Role: ai.RoleAssistant, Text: "ok", ProviderState: json.RawMessage(`not json`)},
+			{Role: ai.RoleAssistant, Text: "ok", ProviderState: jsontext.Value(`not json`)},
 		},
 	}
 	items := buildInput(req)
@@ -1436,7 +1437,7 @@ func TestBuildInput_EmptyProviderStateArrayFallsBackToLegacy(t *testing.T) {
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
-			{Role: ai.RoleAssistant, Text: "ok", ProviderState: json.RawMessage(`[]`)},
+			{Role: ai.RoleAssistant, Text: "ok", ProviderState: jsontext.Value(`[]`)},
 		},
 	}
 	items := buildInput(req)
@@ -1546,7 +1547,7 @@ func TestStream_EmptyToolResultSendsEmptyOutput(t *testing.T) {
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "f", Arguments: json.RawMessage(`{}`)}}},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "f", Arguments: jsontext.Value(`{}`)}}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "c1", Content: ""}}},
 		},
 	}
@@ -1600,10 +1601,10 @@ func TestStream_EncryptedContentRejectedRetriesWithoutIncludeAndReasoningItem(t 
 
 	// A prior turn's captured reasoning item, replayed within the current
 	// loop -- the retry must drop it, not merely omit `include`.
-	providerState := json.RawMessage(`[{"type":"reasoning","encrypted_content":"enc-xyz"},{"type":"function_call","call_id":"call_1","name":"noop","arguments":"{}"}]`)
+	providerState := jsontext.Value(`[{"type":"reasoning","encrypted_content":"enc-xyz"},{"type":"function_call","call_id":"call_1","name":"noop","arguments":"{}"}]`)
 	req := ai.ChatRequest{Messages: []ai.Message{
 		{Role: ai.RoleUser, Text: "hi"},
-		{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "noop", Arguments: json.RawMessage(`{}`)}}, ProviderState: providerState},
+		{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "noop", Arguments: jsontext.Value(`{}`)}}, ProviderState: providerState},
 		{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_1", Content: "ok"}}},
 	}}
 	_, _, _, err := ai.Collect(p.Stream(context.Background(), req))
@@ -1661,7 +1662,7 @@ func TestIsUnsupportedEncryptedContentError(t *testing.T) {
 }
 
 func TestSanitizeProviderItem_InvalidJSONReturnsRawUnchanged(t *testing.T) {
-	raw := json.RawMessage(`not json`)
+	raw := jsontext.Value(`not json`)
 	if got := sanitizeProviderItem(raw, nil); string(got) != string(raw) {
 		t.Fatalf("got %s, want unchanged %s", got, raw)
 	}
@@ -1672,14 +1673,14 @@ func TestSanitizeProviderItem_MarshalErrorReturnsRawUnchanged(t *testing.T) {
 	marshalJSON = func(v any) ([]byte, error) { return nil, errors.New("boom") }
 	defer func() { marshalJSON = orig }()
 
-	raw := json.RawMessage(`{"type":"reasoning","id":"rs_1","encrypted_content":"enc"}`)
+	raw := jsontext.Value(`{"type":"reasoning","id":"rs_1","encrypted_content":"enc"}`)
 	if got := sanitizeProviderItem(raw, nil); string(got) != string(raw) {
 		t.Fatalf("got %s, want unchanged %s", got, raw)
 	}
 }
 
 func TestSanitizeProviderItem_StripsIDAndStatusKeepsEverythingElse(t *testing.T) {
-	raw := json.RawMessage(`{"id":"rs_1","type":"reasoning","status":"completed","encrypted_content":"enc","summary":[]}`)
+	raw := jsontext.Value(`{"id":"rs_1","type":"reasoning","status":"completed","encrypted_content":"enc","summary":[]}`)
 	got := sanitizeProviderItem(raw, nil)
 	var m map[string]any
 	if err := json.Unmarshal(got, &m); err != nil {
@@ -1700,7 +1701,7 @@ func TestSanitizeProviderItem_StripsIDAndStatusKeepsEverythingElse(t *testing.T)
 }
 
 func TestSanitizeProviderItem_UnmatchedCallIDLeftUntouched(t *testing.T) {
-	raw := json.RawMessage(`{"id":"fc_1","type":"function_call","call_id":"call_orig","name":"f","arguments":"{}"}`)
+	raw := jsontext.Value(`{"id":"fc_1","type":"function_call","call_id":"call_orig","name":"f","arguments":"{}"}`)
 	got := sanitizeProviderItem(raw, map[string]string{"fc_other": "call_new"})
 	var m map[string]any
 	if err := json.Unmarshal(got, &m); err != nil {
@@ -1714,9 +1715,9 @@ func TestSanitizeProviderItem_UnmatchedCallIDLeftUntouched(t *testing.T) {
 func TestDropReasoningItems(t *testing.T) {
 	items := []inputItem{
 		messageItem("user", "hi"),
-		rawInputItem(json.RawMessage(`{"type":"reasoning","encrypted_content":"x"}`)),
+		rawInputItem(jsontext.Value(`{"type":"reasoning","encrypted_content":"x"}`)),
 		functionCallItem("c1", "f", "{}"),
-		rawInputItem(json.RawMessage(`not json`)),
+		rawInputItem(jsontext.Value(`not json`)),
 	}
 	out := dropReasoningItems(items)
 	if len(out) != 3 {
@@ -1991,7 +1992,7 @@ func TestStream_RefusalYieldsToToolCallsPriority(t *testing.T) {
 // --- decodeOutputItem / inputItem raw-marshal / rawInputItem direct coverage ---
 
 func TestDecodeOutputItem_InvalidJSON(t *testing.T) {
-	if decodeOutputItem(json.RawMessage(`not json`)) != nil {
+	if decodeOutputItem(jsontext.Value(`not json`)) != nil {
 		t.Fatal("expected nil for invalid JSON")
 	}
 	if decodeOutputItem(nil) != nil {
@@ -2000,7 +2001,7 @@ func TestDecodeOutputItem_InvalidJSON(t *testing.T) {
 }
 
 func TestRawInputItem_MarshalsVerbatim(t *testing.T) {
-	it := rawInputItem(json.RawMessage(`{"type":"reasoning","id":"rs1"}`))
+	it := rawInputItem(jsontext.Value(`{"type":"reasoning","id":"rs1"}`))
 	b, err := json.Marshal(it)
 	if err != nil {
 		t.Fatal(err)

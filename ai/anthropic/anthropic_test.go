@@ -2,7 +2,8 @@ package anthropic
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -201,7 +202,7 @@ func TestStream_ResponseSchemaInstructsAndParses(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage(`{"type":"object"}`)}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value(`{"type":"object"}`)}
 	_, structured, _, err := ai.Collect(p.Stream(context.Background(), req))
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +337,7 @@ func TestStream_MaxTokensFatalOnlyWithSchema(t *testing.T) {
 	srv2 := newSrv()
 	defer srv2.Close()
 	p2 := New(Config{BaseURL: srv2.URL, APIKey: "k"})
-	_, _, _, err = ai.Collect(p2.Stream(context.Background(), ai.ChatRequest{ResponseSchema: json.RawMessage(`{}`)}))
+	_, _, _, err = ai.Collect(p2.Stream(context.Background(), ai.ChatRequest{ResponseSchema: jsontext.Value(`{}`)}))
 	var aiErr *ai.Error
 	if !errors.As(err, &aiErr) {
 		t.Fatalf("with ResponseSchema, stop_reason=max_tokens must be fatal: %v", err)
@@ -567,8 +568,8 @@ func TestStream_ToolCallsAssembledFromInputJSONDeltasTwoParallel(t *testing.T) {
 	req := ai.ChatRequest{
 		Messages: []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
 		Tools: []ai.Tool{
-			{Name: "run_tugql", Schema: json.RawMessage(`{"type":"object"}`)},
-			{Name: "find_bookmarks", Schema: json.RawMessage(`{"type":"object"}`)},
+			{Name: "run_tugql", Schema: jsontext.Value(`{"type":"object"}`)},
+			{Name: "find_bookmarks", Schema: jsontext.Value(`{"type":"object"}`)},
 		},
 		ToolChoice: ai.ToolChoiceAuto,
 	}
@@ -627,8 +628,8 @@ func TestStream_ToolResultMessagesMergedAndReasoningSetsThinkingBudget(t *testin
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
 			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{
-				{ID: "call_a", Name: "run_tugql", Arguments: json.RawMessage(`{"sql":"select 1"}`)},
-				{ID: "call_b", Name: "find_bookmarks", Arguments: json.RawMessage(`{}`)},
+				{ID: "call_a", Name: "run_tugql", Arguments: jsontext.Value(`{"sql":"select 1"}`)},
+				{ID: "call_b", Name: "find_bookmarks", Arguments: jsontext.Value(`{}`)},
 			}},
 			// Two consecutive RoleTool source messages must merge into ONE
 			// wire "user" message.
@@ -693,7 +694,7 @@ func TestStream_ThinkingBlockCapturedAndReplayedVerbatim(t *testing.T) {
 		Tools:     []ai.Tool{{Name: "noop"}},
 	}
 
-	var providerState json.RawMessage
+	var providerState jsontext.Value
 	for ev, err := range p.Stream(context.Background(), req) {
 		if err != nil {
 			t.Fatalf("Stream: %v", err)
@@ -718,7 +719,7 @@ func TestStream_ThinkingBlockCapturedAndReplayedVerbatim(t *testing.T) {
 			{Role: ai.RoleUser, Text: "hi"},
 			{
 				Role:          ai.RoleAssistant,
-				ToolCalls:     []ai.ToolCall{{ID: "call_1", Name: "noop", Arguments: json.RawMessage(`{}`)}},
+				ToolCalls:     []ai.ToolCall{{ID: "call_1", Name: "noop", Arguments: jsontext.Value(`{}`)}},
 				ProviderState: providerState,
 			},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_1", Content: "ok"}}},
@@ -1057,7 +1058,7 @@ func TestStream_ProviderStateCapturesEntireContentArrayInterleaved(t *testing.T)
 	defer srv.Close()
 
 	p := New(Config{BaseURL: srv.URL, APIKey: "sk-ant", Model: "claude-haiku-4-5-20251001"})
-	var providerState json.RawMessage
+	var providerState jsontext.Value
 	for ev, err := range p.Stream(context.Background(), ai.ChatRequest{
 		Reasoning: ai.ReasoningLow,
 		Messages:  []ai.Message{{Role: ai.RoleUser, Text: "hi"}},
@@ -1113,7 +1114,7 @@ func TestStream_ProviderStateCapturesEntireContentArrayInterleaved(t *testing.T)
 				Role: ai.RoleAssistant,
 				// Deliberately WRONG ToolCalls (single call, no thinking) to
 				// prove replay uses ProviderState, not this.
-				ToolCalls:     []ai.ToolCall{{ID: "call_1", Name: "lookup", Arguments: json.RawMessage(`{}`)}},
+				ToolCalls:     []ai.ToolCall{{ID: "call_1", Name: "lookup", Arguments: jsontext.Value(`{}`)}},
 				ProviderState: providerState,
 			},
 		},
@@ -1255,13 +1256,13 @@ func TestBuildMessages_ProviderStateReplayScopedToCurrentLoopOnly(t *testing.T) 
 		Messages: []ai.Message{
 			// Earlier loop, already resolved.
 			{Role: ai.RoleUser, Text: "first question"},
-			{Role: ai.RoleAssistant, Text: "let me check", ToolCalls: []ai.ToolCall{{ID: "call_old", Name: "run_tugql", Arguments: json.RawMessage(`{"sql":"select 0"}`)}}, ProviderState: earlierPS},
+			{Role: ai.RoleAssistant, Text: "let me check", ToolCalls: []ai.ToolCall{{ID: "call_old", Name: "run_tugql", Arguments: jsontext.Value(`{"sql":"select 0"}`)}}, ProviderState: earlierPS},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_old", Content: "0 rows"}}},
 			{Role: ai.RoleAssistant, Text: "no rows found"},
 			// Current loop: the last genuine user text message, then an
 			// in-progress tool call carrying a ProviderState.
 			{Role: ai.RoleUser, Text: "second question"},
-			{Role: ai.RoleAssistant, Text: "checking again", ToolCalls: []ai.ToolCall{{ID: "call_new", Name: "run_tugql", Arguments: json.RawMessage(`{"sql":"select 1"}`)}}, ProviderState: currentPS},
+			{Role: ai.RoleAssistant, Text: "checking again", ToolCalls: []ai.ToolCall{{ID: "call_new", Name: "run_tugql", Arguments: jsontext.Value(`{"sql":"select 1"}`)}}, ProviderState: currentPS},
 		},
 	}
 	msgs := buildMessages(req)
@@ -1321,7 +1322,7 @@ func TestBuildMessages_DynamicContextStaysOnUserMessageAcrossToolTurns(t *testin
 		Context: []ai.ContextBlock{{Kind: ai.ContextDynamic, Text: "it is Tuesday"}},
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "how many rows?"},
-			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "run_tugql", Arguments: json.RawMessage(`{}`)}}},
+			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call_1", Name: "run_tugql", Arguments: jsontext.Value(`{}`)}}},
 			{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{CallID: "call_1", Content: "3 rows"}}},
 		},
 	}
@@ -1429,14 +1430,14 @@ func TestAnthropicToolChoice_AllCases(t *testing.T) {
 func TestStream_MarshalErrorFromInvalidReplayedToolCallArguments(t *testing.T) {
 	// An invalid-JSON ToolCall.Arguments (e.g. corrupted before reaching
 	// this adapter) makes buildMessages' contentBlock.Input an invalid
-	// json.RawMessage; json.Marshal(body) then fails, before any HTTP
+	// jsontext.Value; json.Marshal(body) then fails, before any HTTP
 	// request is even attempted.
 	p := New(Config{BaseURL: "https://unused.example", APIKey: "k"})
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},
 			{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{
-				{ID: "call_1", Name: "noop", Arguments: json.RawMessage(`{not valid`)},
+				{ID: "call_1", Name: "noop", Arguments: jsontext.Value(`{not valid`)},
 			}},
 		},
 	}
@@ -1507,7 +1508,7 @@ func TestStream_ToolCallStartsWithRedactedThinkingBlock(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
-	var providerState json.RawMessage
+	var providerState jsontext.Value
 	for ev, err := range p.Stream(context.Background(), ai.ChatRequest{}) {
 		if err != nil {
 			t.Fatalf("Stream: %v", err)
@@ -1670,7 +1671,7 @@ func TestStream_ProviderStateNoArgToolCallCapturesEmptyObjectInput(t *testing.T)
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
-	var providerState json.RawMessage
+	var providerState jsontext.Value
 	for ev, err := range p.Stream(context.Background(), ai.ChatRequest{}) {
 		if err != nil {
 			t.Fatalf("Stream: %v", err)
@@ -1805,7 +1806,7 @@ func TestStream_StructuredEventYieldFalseStopsIteration(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
-	req := ai.ChatRequest{ResponseSchema: json.RawMessage(`{}`)}
+	req := ai.ChatRequest{ResponseSchema: jsontext.Value(`{}`)}
 	var n int
 	for ev, err := range p.Stream(context.Background(), req) {
 		n++
@@ -1954,7 +1955,7 @@ func TestStream_SystemOnlyNoStaticContextStillCached(t *testing.T) {
 // key is entirely ABSENT (not merely {}) must still replay with an explicit
 // empty-object input.
 func TestBuildMessages_ReplayedToolUseWithMissingInputKeyGetsEmptyObject(t *testing.T) {
-	ps := json.RawMessage(`[{"type":"tool_use","id":"call_1","name":"noop"}]`) // no "input" key at all
+	ps := jsontext.Value(`[{"type":"tool_use","id":"call_1","name":"noop"}]`) // no "input" key at all
 	req := ai.ChatRequest{
 		Messages: []ai.Message{
 			{Role: ai.RoleUser, Text: "hi"},

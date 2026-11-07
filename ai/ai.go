@@ -9,7 +9,7 @@ package ai
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"iter"
 	"time"
 )
@@ -47,23 +47,23 @@ type Message struct {
 	// by whoever appends the assistant message (e.g. ai/agent.Loop). An
 	// adapter that doesn't understand another adapter's ProviderState MUST
 	// ignore it rather than error.
-	ProviderState json.RawMessage `json:"providerState,omitempty"`
+	ProviderState jsontext.Value `json:"providerState,omitempty"`
 }
 
 // Tool is a function the model may call. Schema is the JSON Schema of the
 // arguments object (not the whole tool envelope).
 type Tool struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Schema      json.RawMessage `json:"schema"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Schema      jsontext.Value `json:"schema"`
 }
 
 // ToolCall is one invocation the model asked for, with its arguments already
 // assembled from any streamed deltas.
 type ToolCall struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Arguments jsontext.Value `json:"arguments"`
 }
 
 // ToolResult answers a ToolCall by CallID. Content is provider-facing text
@@ -122,7 +122,7 @@ type ChatRequest struct {
 	// Schema. Adapters use native structured output where the provider has it
 	// and otherwise instruct the model; either way the final object arrives as
 	// an EventStructured event (text deltas may still stream first).
-	ResponseSchema json.RawMessage `json:"responseSchema,omitempty"`
+	ResponseSchema jsontext.Value `json:"responseSchema,omitempty"`
 	// StrictSchema controls whether an adapter with a native "strict" JSON
 	// Schema mode (e.g. OpenAI's response_format.json_schema.strict) turns
 	// it on for ResponseSchema. Strict mode requires the schema to follow
@@ -215,7 +215,7 @@ type Event struct {
 	// TextDelta: the next chunk of text.
 	Text string `json:"text,omitempty"`
 	// Structured: the final JSON object for ChatRequest.ResponseSchema.
-	Structured json.RawMessage `json:"structured,omitempty"`
+	Structured jsontext.Value `json:"structured,omitempty"`
 	// Usage / Completed: token and allowance accounting when known.
 	Usage *Usage `json:"usage,omitempty"`
 	// Error: a terminal or non-terminal provider error.
@@ -230,7 +230,7 @@ type Event struct {
 	// provider-specific state (e.g. ai/anthropic's thinking/
 	// redacted_thinking blocks with signatures) that MUST be attached to the
 	// assistant message this turn produces — see Message.ProviderState.
-	ProviderState json.RawMessage `json:"providerState,omitempty"`
+	ProviderState jsontext.Value `json:"providerState,omitempty"`
 }
 
 // Usage is token and allowance accounting for one response.
@@ -347,7 +347,7 @@ type Error struct {
 	RetryAfterMs int64 `json:"retryAfterMs,omitempty"`
 	// Details preserves a protocol response's outer refusal metadata without
 	// imposing any consuming product's schema on this shared error type.
-	Details json.RawMessage `json:"-"`
+	Details jsontext.Value `json:"-"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -401,7 +401,7 @@ type LLMProvider interface {
 // returns as soon as it sees one. A non-fatal EventError (nil Go error) is
 // NOT terminal: Collect keeps draining past it, since the stream itself
 // says it is continuing.
-func Collect(stream iter.Seq2[Event, error]) (text string, structured json.RawMessage, usage *Usage, err error) {
+func Collect(stream iter.Seq2[Event, error]) (text string, structured jsontext.Value, usage *Usage, err error) {
 	var b []byte
 	for ev, e := range stream {
 		if e != nil {

@@ -3,7 +3,8 @@ package openaicompat
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -109,7 +110,7 @@ func TestPrepareGuardedFrozenWireAndInfo(t *testing.T) {
 			if got := sha256.Sum256(captured); got != info.BodySHA256 {
 				t.Fatalf("body digest mismatch: got %x want %x", got, info.BodySHA256)
 			}
-			var body map[string]json.RawMessage
+			var body map[string]jsontext.Value
 			if err := json.Unmarshal(captured, &body); err != nil {
 				t.Fatal(err)
 			}
@@ -299,7 +300,7 @@ func TestPrepareGuardedRejectsUnsupportedBeforeSend(t *testing.T) {
 		}},
 		{"schema", func() (*Provider, ai.ChatRequest) {
 			r := preparedTestRequest()
-			r.ResponseSchema = json.RawMessage(`{}`)
+			r.ResponseSchema = jsontext.Value(`{}`)
 			return preparedTestProvider(rt, ""), r
 		}},
 		{"strict schema", func() (*Provider, ai.ChatRequest) {
@@ -330,7 +331,7 @@ func TestPrepareGuardedRejectsUnsupportedBeforeSend(t *testing.T) {
 		}},
 		{"provider state", func() (*Provider, ai.ChatRequest) {
 			r := preparedTestRequest()
-			r.Messages[0].ProviderState = json.RawMessage(`{}`)
+			r.Messages[0].ProviderState = jsontext.Value(`{}`)
 			return preparedTestProvider(rt, ""), r
 		}},
 		{"invalid endpoint", func() (*Provider, ai.ChatRequest) {

@@ -2,7 +2,7 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -55,7 +55,7 @@ func scoreServer(t *testing.T, resp cloudproto.ScoreResponse, got *cloudproto.Sc
 		if got != nil {
 			_ = json.Unmarshal(b, got)
 		}
-		_ = json.NewEncoder(w).Encode(resp)
+		_ = json.MarshalWrite(w, resp)
 	}))
 }
 

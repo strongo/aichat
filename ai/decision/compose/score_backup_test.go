@@ -3,7 +3,7 @@ package compose
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"io"
 	"iter"
 	"net/http"
@@ -56,7 +56,7 @@ func (*scriptedLLM) Name() string { return "haiku" }
 func (l *scriptedLLM) Stream(context.Context, ai.ChatRequest) iter.Seq2[ai.Event, error] {
 	l.calls.Add(1)
 	return func(yield func(ai.Event, error) bool) {
-		if yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(llmScores)}, nil) {
+		if yield(ai.Event{Type: ai.EventStructured, Structured: jsontext.Value(llmScores)}, nil) {
 			yield(ai.Event{Type: ai.EventCompleted}, nil)
 		}
 	}
