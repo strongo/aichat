@@ -87,7 +87,8 @@ package decision
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -232,7 +233,7 @@ func (d Decision) stamped(o Outcome) Decision {
 func (d *Decision) UnmarshalJSON(b []byte) error {
 	type plain Decision // no methods: avoids recursing into this one
 	p := plain(*d)
-	if err := json.Unmarshal(b, &p); err != nil {
+	if err := json.Unmarshal(b, &p, jsonv1.DefaultOptionsV1()); err != nil {
 		return err
 	}
 	*d = Decision(p)
@@ -462,13 +463,13 @@ type attemptWire struct {
 // predate it, as the legacy "latency" in nanoseconds.
 func (a Attempt) MarshalJSON() ([]byte, error) {
 	ms := a.Latency.Milliseconds()
-	return json.Marshal(attemptWire{a.Provider, a.Outcome, a.Detail, a.Latency, &ms, a.Role, a.Usage})
+	return json.Marshal(attemptWire{a.Provider, a.Outcome, a.Detail, a.Latency, &ms, a.Role, a.Usage}, jsonv1.DefaultOptionsV1())
 }
 
 // UnmarshalJSON reads "latencyMs" when present, else the legacy "latency".
 func (a *Attempt) UnmarshalJSON(b []byte) error {
 	var w attemptWire
-	if err := json.Unmarshal(b, &w); err != nil {
+	if err := json.Unmarshal(b, &w, jsonv1.DefaultOptionsV1()); err != nil {
 		return err
 	}
 	*a = Attempt{Provider: w.Provider, Outcome: w.Outcome, Detail: w.Detail, Latency: w.Latency, Role: w.Role, Usage: w.Usage}

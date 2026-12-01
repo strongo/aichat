@@ -23,7 +23,8 @@ package llmdecider
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -82,7 +83,7 @@ var ErrNoLLM = errors.New("llmdecider: no LLM provider")
 
 // infer runs one structured inference and returns the structured JSON (from the
 // structured event, else extracted from the text) and the usage reported.
-func (d *Decider) infer(ctx context.Context, chatReq ai.ChatRequest) (json.RawMessage, *ai.Usage, error) {
+func (d *Decider) infer(ctx context.Context, chatReq ai.ChatRequest) (jsonv1.RawMessage, *ai.Usage, error) {
 	if d.llm == nil {
 		return nil, nil, ErrNoLLM
 	}
@@ -92,7 +93,7 @@ func (d *Decider) infer(ctx context.Context, chatReq ai.ChatRequest) (json.RawMe
 	}
 	raw := structured
 	if len(raw) == 0 {
-		raw = json.RawMessage(extractJSON(text))
+		raw = jsonv1.RawMessage(extractJSON(text))
 	}
 	if len(raw) == 0 {
 		return nil, nil, fmt.Errorf("llmdecider: no structured output and no parseable text")
@@ -107,7 +108,7 @@ func (d *Decider) Decide(ctx context.Context, req decision.Request) (decision.De
 		System:         systemPrompt(req.Taxonomy),
 		Context:        []ai.ContextBlock{stateContextBlock(req, d.opts.MaxRecent)},
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: req.Text}},
-		ResponseSchema: json.RawMessage(decisionSchema),
+		ResponseSchema: jsonv1.RawMessage(decisionSchema),
 		Metadata:       map[string]string{"path": "decision"},
 	}
 	raw, _, err := d.infer(ctx, chatReq)
@@ -115,7 +116,7 @@ func (d *Decider) Decide(ctx context.Context, req decision.Request) (decision.De
 		return decision.Decision{}, false, err
 	}
 	var w wireDecision
-	if err := json.Unmarshal(raw, &w); err != nil {
+	if err := json.Unmarshal(raw, &w, jsonv1.DefaultOptionsV1()); err != nil {
 		return decision.Decision{}, false, fmt.Errorf("llmdecider: malformed decision JSON: %w", err)
 	}
 	dec := w.toDecision()

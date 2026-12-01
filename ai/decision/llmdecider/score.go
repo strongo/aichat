@@ -2,7 +2,8 @@ package llmdecider
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -57,7 +58,7 @@ func (d *Decider) Score(ctx context.Context, req decision.ScoreRequest) (decisio
 		// Not %w of err: its text quotes the caller's ids.
 		return decision.ScoreResult{}, fmt.Errorf("llmdecider: %w: the score request failed validation", decision.ErrInvalidRequest)
 	}
-	payload, err := json.Marshal(scorePrompt{Question: req.Text, Context: req.Context, Questions: req.Questions})
+	payload, err := json.Marshal(scorePrompt{Question: req.Text, Context: req.Context, Questions: req.Questions}, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return decision.ScoreResult{}, fmt.Errorf("llmdecider: %w: the score request cannot be encoded", decision.ErrInvalidRequest)
 	}
@@ -65,14 +66,14 @@ func (d *Decider) Score(ctx context.Context, req decision.ScoreRequest) (decisio
 		Model:          d.opts.Model,
 		System:         scoreSystemPrompt,
 		Messages:       []ai.Message{{Role: ai.RoleUser, Text: string(payload)}},
-		ResponseSchema: json.RawMessage(scoreSchema),
+		ResponseSchema: jsonv1.RawMessage(scoreSchema),
 		Metadata:       map[string]string{"path": "score"},
 	})
 	if err != nil {
 		return decision.ScoreResult{}, err
 	}
 	var w wireScores
-	if err := json.Unmarshal(raw, &w); err != nil {
+	if err := json.Unmarshal(raw, &w, jsonv1.DefaultOptionsV1()); err != nil {
 		return decision.ScoreResult{}, fmt.Errorf("%w: not JSON of the documented shape", ErrBadScores)
 	}
 	res := decision.ScoreResult{Engine: d.opts.Name, Model: d.opts.Model, Answers: map[string]decision.Answer{}}
