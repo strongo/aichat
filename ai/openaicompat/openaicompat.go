@@ -7,7 +7,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -97,7 +98,7 @@ func New(cfg Config) *Provider {
 			cfg.Headers = headers
 		}
 	}
-	return &Provider{cfg: cfg, marshalPrepared: func(body chatRequestBody) ([]byte, error) { return json.Marshal(body) }}
+	return &Provider{cfg: cfg, marshalPrepared: func(body chatRequestBody) ([]byte, error) { return json.Marshal(body, jsonv1.DefaultOptionsV1()) }}
 }
 
 // Name implements ai.LLMProvider.
@@ -127,9 +128,9 @@ type wireToolCallFunc struct {
 }
 
 type toolFunctionDef struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	Parameters  jsonv1.RawMessage `json:"parameters,omitempty"`
 }
 
 type toolDef struct {
@@ -145,9 +146,9 @@ type namedToolChoice struct {
 }
 
 type jsonSchemaFormat struct {
-	Name   string          `json:"name"`
-	Schema json.RawMessage `json:"schema"`
-	Strict bool            `json:"strict"`
+	Name   string            `json:"name"`
+	Schema jsonv1.RawMessage `json:"schema"`
+	Strict bool              `json:"strict"`
 }
 
 type responseFormat struct {
@@ -292,7 +293,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 		if sentReasoningEffort {
 			body.ReasoningEffort = req.Reasoning
 		}
-		payload, err := json.Marshal(body)
+		payload, err := json.Marshal(body, jsonv1.DefaultOptionsV1())
 		if err != nil {
 			yieldFatal(yield, &ai.Error{Code: ai.ErrCodeInvalid, Message: err.Error()})
 			return
@@ -329,7 +330,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 			// field; a guarded call has already spent its one attempt.
 			p.markReasoningEffortUnsupported(model)
 			body.ReasoningEffort = ""
-			if retryPayload, merr := json.Marshal(body); merr == nil {
+			if retryPayload, merr := json.Marshal(body, jsonv1.DefaultOptionsV1()); merr == nil {
 				retryResp, retryErr := send(retryPayload)
 				if !errors.Is(retryErr, errGuardedAttemptExhausted) {
 					resp, doErr = retryResp, retryErr
@@ -374,7 +375,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 			continue
 		}
 		var chunk chatChunk
-		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+		if err := json.Unmarshal([]byte(data), &chunk, jsonv1.DefaultOptionsV1()); err != nil {
 			yieldFatal(yield, &ai.Error{Code: ai.ErrCodeUpstream, Message: fmt.Sprintf("openaicompat: bad chunk: %v", err)})
 			return
 		}
@@ -430,7 +431,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 
 	if wantStructured && structuredBuf.Len() > 0 {
 		raw := extractJSON(structuredBuf.String())
-		if !yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(raw)}, nil) {
+		if !yield(ai.Event{Type: ai.EventStructured, Structured: jsonv1.RawMessage(raw)}, nil) {
 			return
 		}
 	}
@@ -660,7 +661,7 @@ var quotaIndicators = map[string]bool{
 
 func httpStatusError(status int, body []byte) *ai.Error {
 	var apiErr apiErrorBody
-	_ = json.Unmarshal(body, &apiErr)
+	_ = json.Unmarshal(body, &apiErr, jsonv1.DefaultOptionsV1())
 	msg := apiErr.Error.Message
 	if msg == "" {
 		msg = strings.TrimSpace(string(body))
@@ -726,7 +727,7 @@ func buildMessages(req ai.ChatRequest) []chatMessage {
 			for i, tc := range m.ToolCalls {
 				args := tc.Arguments
 				if len(args) == 0 {
-					args = json.RawMessage("{}") // m1: empty arguments -> "{}"
+					args = jsonv1.RawMessage("{}") // m1: empty arguments -> "{}"
 				}
 				wm.ToolCalls[i] = wireToolCall{
 					ID:   tc.ID,

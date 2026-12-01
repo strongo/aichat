@@ -52,7 +52,8 @@ package typesafe
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -312,7 +313,7 @@ type AskResponse struct {
 }
 
 type wireRequest struct {
-	State     json.RawMessage     `json:"state"`
+	State     jsonv1.RawMessage   `json:"state"`
 	Model     string              `json:"model"`
 	Questions map[string]Question `json:"questions"`
 }
@@ -326,7 +327,7 @@ func (c *Client) encode(req AskRequest) ([]byte, error) {
 	if len(req.Questions) > MaxQuestionsPerCall {
 		return nil, fmt.Errorf("%w: %d (limit %d)", ErrTooManyQuestions, len(req.Questions), MaxQuestionsPerCall)
 	}
-	state, err := json.Marshal(req.State)
+	state, err := json.Marshal(req.State, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, fmt.Errorf("%w: the state cannot be encoded", ErrInvalidRequest)
 	}
@@ -335,7 +336,7 @@ func (c *Client) encode(req AskRequest) ([]byte, error) {
 		if opts, ok := q.Criteria.(map[string]any); ok && q.Type == TypeChoice && len(opts) > MaxChoiceOptions {
 			return nil, fmt.Errorf("%w: %d (limit %d)", ErrTooManyOptions, len(opts), MaxChoiceOptions)
 		}
-		qb, err := json.Marshal(q)
+		qb, err := json.Marshal(q, jsonv1.DefaultOptionsV1())
 		if err != nil {
 			return nil, fmt.Errorf("%w: a question cannot be encoded", ErrInvalidRequest)
 		}
@@ -346,7 +347,7 @@ func (c *Client) encode(req AskRequest) ([]byte, error) {
 			return nil, fmt.Errorf("%w: about %d tokens (limit %d, estimate is approximate)", ErrStateTooLarge, est, limit)
 		}
 	}
-	return json.Marshal(wireRequest{State: state, Model: c.cfg.Model, Questions: req.Questions})
+	return json.Marshal(wireRequest{State: state, Model: c.cfg.Model, Questions: req.Questions}, jsonv1.DefaultOptionsV1())
 }
 
 // Ask makes one call. It does not retry.
@@ -380,7 +381,7 @@ func bodyUsage(raw []byte) Usage {
 	}
 	// A body that is not JSON, or has a usage of another type, is the "no usage"
 	// case; a partly decoded value is still what the body carried.
-	_ = json.Unmarshal(raw, &shape)
+	_ = json.Unmarshal(raw, &shape, jsonv1.DefaultOptionsV1())
 	return shape.Usage
 }
 
@@ -417,7 +418,7 @@ func (c *Client) do(ctx context.Context, req AskRequest) (*AskResponse, Usage, i
 		return nil, Usage{}, hresp.StatusCode, fmt.Errorf("%w: response larger than %d bytes", ErrBadResponse, c.cfg.MaxResponseBytes)
 	}
 	var out AskResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
+	if err := json.Unmarshal(raw, &out, jsonv1.DefaultOptionsV1()); err != nil {
 		// Do not wrap err: a JSON syntax error can quote a fragment of the body.
 		return nil, out.Usage, hresp.StatusCode, fmt.Errorf("%w: not JSON of the documented shape", ErrBadResponse)
 	}
@@ -445,7 +446,7 @@ func newAPIError(resp *http.Response, body []byte, now time.Time) *APIError {
 	}
 	// A string "detail" fails to decode into the struct; that is the "no
 	// error type" case, so the decode error is deliberately ignored.
-	_ = json.Unmarshal(body, &shape)
+	_ = json.Unmarshal(body, &shape, jsonv1.DefaultOptionsV1())
 	e.ErrorType = shape.Detail.ErrorType
 	return e
 }

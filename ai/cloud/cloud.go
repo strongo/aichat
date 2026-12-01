@@ -7,7 +7,9 @@ package cloud
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -251,7 +253,7 @@ func (c *Client) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.Ev
 		if req.ClientContext == nil {
 			req.ClientContext = c.cfg.ClientContext
 		}
-		payload, err := json.Marshal(req)
+		payload, err := json.Marshal(req, jsonv1.DefaultOptionsV1())
 		if err != nil {
 			yieldFatal(yield, &ai.Error{Code: ai.ErrCodeInvalid, Message: err.Error()})
 			return
@@ -337,7 +339,7 @@ func (c *Client) decide(ctx context.Context, req decision.Request) (decision.Dec
 	if req.ClientContext == nil {
 		req.ClientContext = c.cfg.ClientContext
 	}
-	payload, err := json.Marshal(req)
+	payload, err := json.Marshal(req, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return decision.Decision{}, false, err
 	}
@@ -349,7 +351,7 @@ func (c *Client) decide(ctx context.Context, req decision.Request) (decision.Dec
 	defer func() { _ = resp.Body.Close() }()
 
 	var dr cloudproto.DecisionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&dr); err != nil {
+	if err := json.UnmarshalDecode(jsontext.NewDecoder(resp.Body), &dr, jsonv1.DefaultOptionsV1()); err != nil {
 		return decision.Decision{}, false, fmt.Errorf("cloud: decode decision response: %w", err)
 	}
 	if !dr.Decided {
@@ -500,7 +502,7 @@ func (c *Client) score(ctx context.Context, req decision.ScoreRequest) (decision
 		req.Product = c.cfg.Product
 	}
 	interactionID, _ := ctx.Value(interactionIDKey{}).(string)
-	payload, err := json.Marshal(cloudproto.ScoreRequest{ScoreRequest: req, InteractionID: interactionID, ClientContext: c.cfg.ClientContext})
+	payload, err := json.Marshal(cloudproto.ScoreRequest{ScoreRequest: req, InteractionID: interactionID, ClientContext: c.cfg.ClientContext}, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return decision.ScoreResult{}, decision.Report{}, fmt.Errorf("cloud: %w: the score request cannot be encoded", decision.ErrInvalidRequest)
 	}
@@ -512,7 +514,7 @@ func (c *Client) score(ctx context.Context, req decision.ScoreRequest) (decision
 
 	var sr cloudproto.ScoreResponse
 	// The decode error is not wrapped: it can quote a fragment of the body.
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxScoreResponseBytes)).Decode(&sr); err != nil {
+	if err := json.UnmarshalDecode(jsontext.NewDecoder(io.LimitReader(resp.Body, maxScoreResponseBytes)), &sr, jsonv1.DefaultOptionsV1()); err != nil {
 		return decision.ScoreResult{}, decision.Report{}, errors.New("cloud: ai/score returned a malformed response")
 	}
 	res := decision.ScoreResult{Engine: sr.Engine, Model: sr.Model, Answers: map[string]decision.Answer{}}
@@ -572,7 +574,7 @@ func (c *Client) scoreRouteAbsent(ctx context.Context, status int, body []byte) 
 // isProtocolError reports whether body is a protocol ErrorResponse.
 func isProtocolError(body []byte) bool {
 	var er cloudproto.ErrorResponse
-	return json.Unmarshal(body, &er) == nil && er.Error.Code != ""
+	return json.Unmarshal(body, &er, jsonv1.DefaultOptionsV1()) == nil && er.Error.Code != ""
 }
 
 // routeVerdict settles an ambiguous 404/405 from ai/score by asking GET ai/usage
@@ -676,10 +678,10 @@ func (c *Client) probeUsage(ctx context.Context) (bool, error) {
 // present, an object (or null).
 func isUsageResponse(body []byte) bool {
 	var obj struct {
-		Product   any             `json:"product"`
-		Allowance json.RawMessage `json:"allowance"`
+		Product   any               `json:"product"`
+		Allowance jsonv1.RawMessage `json:"allowance"`
 	}
-	if json.Unmarshal(body, &obj) != nil {
+	if json.Unmarshal(body, &obj, jsonv1.DefaultOptionsV1()) != nil {
 		return false
 	}
 	if product, ok := obj.Product.(string); !ok || product == "" {
@@ -687,7 +689,7 @@ func isUsageResponse(body []byte) bool {
 	}
 	if len(obj.Allowance) > 0 {
 		var al *ai.Allowance
-		return json.Unmarshal(obj.Allowance, &al) == nil
+		return json.Unmarshal(obj.Allowance, &al, jsonv1.DefaultOptionsV1()) == nil
 	}
 	return true
 }
@@ -731,7 +733,7 @@ func (c *Client) Usage(ctx context.Context) (cloudproto.UsageResponse, error) {
 	defer func() { _ = resp.Body.Close() }()
 
 	var ur cloudproto.UsageResponse
-	if err := json.NewDecoder(resp.Body).Decode(&ur); err != nil {
+	if err := json.UnmarshalDecode(jsontext.NewDecoder(resp.Body), &ur, jsonv1.DefaultOptionsV1()); err != nil {
 		return cloudproto.UsageResponse{}, fmt.Errorf("cloud: decode usage response: %w", err)
 	}
 	return ur, nil
@@ -747,7 +749,7 @@ func (c *Client) ReportInteraction(ctx context.Context, report cloudproto.Intera
 	if report.ClientContext == nil {
 		report.ClientContext = c.cfg.ClientContext
 	}
-	payload, err := json.Marshal(report)
+	payload, err := json.Marshal(report, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return err
 	}
@@ -822,9 +824,9 @@ func decodeHTTPErrorBody(resp *http.Response, b []byte) *ai.Error {
 
 func decodeErrorBody(resp *http.Response, b []byte) *ai.Error {
 	var er cloudproto.ErrorResponse
-	if err := json.Unmarshal(b, &er); err == nil && er.Error.Code != "" {
+	if err := json.Unmarshal(b, &er, jsonv1.DefaultOptionsV1()); err == nil && er.Error.Code != "" {
 		e := er.Error
-		e.Details = append(json.RawMessage(nil), er.Limit...)
+		e.Details = append(jsonv1.RawMessage(nil), er.Limit...)
 		// A server-supplied retryable hint cannot turn a terminal refusal into
 		// another admission attempt. Only rate limits and upstream failures retry.
 		if e.Code == ai.ErrCodeQuota || e.Code == ai.ErrCodeContextChanged || (resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests) {

@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -78,7 +79,7 @@ func New(cfg Config) *Provider {
 		}
 		cfg.Guarded = &guard
 	}
-	return &Provider{cfg: cfg, marshalPrepared: func(body messagesRequestBody) ([]byte, error) { return json.Marshal(body) }}
+	return &Provider{cfg: cfg, marshalPrepared: func(body messagesRequestBody) ([]byte, error) { return json.Marshal(body, jsonv1.DefaultOptionsV1()) }}
 }
 
 // Name implements ai.LLMProvider.
@@ -94,9 +95,9 @@ type contentBlock struct {
 	Text         string        `json:"text,omitempty"`
 	CacheControl *cacheControl `json:"cache_control,omitempty"`
 	// tool_use
-	ID    string          `json:"id,omitempty"`
-	Name  string          `json:"name,omitempty"`
-	Input json.RawMessage `json:"input,omitempty"`
+	ID    string            `json:"id,omitempty"`
+	Name  string            `json:"name,omitempty"`
+	Input jsonv1.RawMessage `json:"input,omitempty"`
 	// tool_result (Content, not Text: the wire field is "content")
 	ToolUseID string `json:"tool_use_id,omitempty"`
 	Content   string `json:"content,omitempty"`
@@ -121,14 +122,14 @@ type contentBlock struct {
 func (b contentBlock) MarshalJSON() ([]byte, error) {
 	if b.Type != "thinking" {
 		type alias contentBlock
-		return json.Marshal(alias(b))
+		return json.Marshal(alias(b), jsonv1.DefaultOptionsV1())
 	}
 	return json.Marshal(struct {
 		Type         string        `json:"type"`
 		Thinking     string        `json:"thinking"`
 		Signature    string        `json:"signature"`
 		CacheControl *cacheControl `json:"cache_control,omitempty"`
-	}{Type: b.Type, Thinking: b.Thinking, Signature: b.Signature, CacheControl: b.CacheControl})
+	}{Type: b.Type, Thinking: b.Thinking, Signature: b.Signature, CacheControl: b.CacheControl}, jsonv1.DefaultOptionsV1())
 }
 
 type cacheControl struct {
@@ -145,14 +146,14 @@ type cacheControl struct {
 // empty "" text still round-trips as an explicit empty string rather than
 // silently vanishing from the replayed block.
 type providerStateBlock struct {
-	Type      string          `json:"type"`
-	Thinking  string          `json:"thinking"`
-	Signature string          `json:"signature"`
-	Data      string          `json:"data,omitempty"`
-	Text      string          `json:"text,omitempty"`
-	ID        string          `json:"id,omitempty"`
-	Name      string          `json:"name,omitempty"`
-	Input     json.RawMessage `json:"input,omitempty"`
+	Type      string            `json:"type"`
+	Thinking  string            `json:"thinking"`
+	Signature string            `json:"signature"`
+	Data      string            `json:"data,omitempty"`
+	Text      string            `json:"text,omitempty"`
+	ID        string            `json:"id,omitempty"`
+	Name      string            `json:"name,omitempty"`
+	Input     jsonv1.RawMessage `json:"input,omitempty"`
 }
 
 // knownProviderStateBlockTypes gates buildMessages' replay of an
@@ -175,9 +176,9 @@ type wireMessage struct {
 }
 
 type toolDef struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"input_schema"`
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	InputSchema jsonv1.RawMessage `json:"input_schema"`
 }
 
 // toolChoiceWire: Type is "auto"|"any"|"none"|"tool"; Name is set only when
@@ -446,7 +447,7 @@ func (p *Provider) Stream(ctx context.Context, req ai.ChatRequest) iter.Seq2[ai.
 				body.Thinking = &thinkingConfig{Type: "enabled", BudgetTokens: budget}
 			}
 		}
-		payload, err := json.Marshal(body)
+		payload, err := json.Marshal(body, jsonv1.DefaultOptionsV1())
 		if err != nil {
 			yieldFatal(yield, &ai.Error{Code: ai.ErrCodeInvalid, Message: err.Error()})
 			return
@@ -516,7 +517,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 				continue
 			}
 			var se sseEvent
-			if err := json.Unmarshal([]byte(data), &se); err != nil {
+			if err := json.Unmarshal([]byte(data), &se, jsonv1.DefaultOptionsV1()); err != nil {
 				yieldFatal(yield, &ai.Error{Code: ai.ErrCodeUpstream, Message: fmt.Sprintf("anthropic: bad event %q: %v", eventName, err)})
 				return
 			}
@@ -656,7 +657,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 
 	if wantStructured && textBuf.Len() > 0 {
 		raw := extractJSON(textBuf.String())
-		if !yield(ai.Event{Type: ai.EventStructured, Structured: json.RawMessage(raw)}, nil) {
+		if !yield(ai.Event{Type: ai.EventStructured, Structured: jsonv1.RawMessage(raw)}, nil) {
 			return
 		}
 	}
@@ -688,7 +689,7 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 	case "pause_turn":
 		stopReason = ai.StopReasonPauseTurn
 	}
-	var providerState json.RawMessage
+	var providerState jsonv1.RawMessage
 	if len(blockOrder) > 0 {
 		ordered := make([]providerStateBlock, 0, len(blockOrder))
 		for _, idx := range blockOrder {
@@ -704,13 +705,13 @@ func streamResponse(ctx context.Context, yield func(ai.Event, error) bool, resp 
 				// need to special-case it either.
 				input := call.Arguments
 				if len(input) == 0 {
-					input = json.RawMessage("{}")
+					input = jsonv1.RawMessage("{}")
 				}
 				blk.Input = input
 			}
 			ordered = append(ordered, blk)
 		}
-		if b, err := json.Marshal(ordered); err == nil {
+		if b, err := json.Marshal(ordered, jsonv1.DefaultOptionsV1()); err == nil {
 			providerState = b
 		}
 	}
@@ -890,7 +891,7 @@ func httpStatusError(status int, body []byte) *ai.Error {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	_ = json.Unmarshal(body, &apiErr)
+	_ = json.Unmarshal(body, &apiErr, jsonv1.DefaultOptionsV1())
 	msg := apiErr.Error.Message
 	if msg == "" {
 		msg = strings.TrimSpace(string(body))
@@ -1020,7 +1021,7 @@ func buildMessages(req ai.ChatRequest) []wireMessage {
 		replayed := false
 		if len(m.ProviderState) > 0 && i > lastUserIdx {
 			var replay []providerStateBlock
-			if err := json.Unmarshal(m.ProviderState, &replay); err == nil {
+			if err := json.Unmarshal(m.ProviderState, &replay, jsonv1.DefaultOptionsV1()); err == nil {
 				for _, b := range replay {
 					if !knownProviderStateBlockTypes[b.Type] {
 						continue
@@ -1039,7 +1040,7 @@ func buildMessages(req ai.ChatRequest) []wireMessage {
 					// input for a no-argument tool_use block.
 					input := b.Input
 					if b.Type == "tool_use" && len(input) == 0 {
-						input = json.RawMessage("{}")
+						input = jsonv1.RawMessage("{}")
 					}
 					blocks = append(blocks, contentBlock{
 						Type: b.Type, Text: b.Text, ID: b.ID, Name: b.Name, Input: input,
@@ -1063,7 +1064,7 @@ func buildMessages(req ai.ChatRequest) []wireMessage {
 			for _, tc := range m.ToolCalls {
 				input := tc.Arguments
 				if len(input) == 0 {
-					input = json.RawMessage("{}")
+					input = jsonv1.RawMessage("{}")
 				}
 				blocks = append(blocks, contentBlock{Type: "tool_use", ID: tc.ID, Name: tc.Name, Input: input})
 			}
