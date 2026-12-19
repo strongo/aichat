@@ -1,11 +1,11 @@
 ---
-format: https://specscore.md/feature-specification
+format: https://specscore.org/feature-specification
 status: Draft
 ---
 
 # Feature: AI Layer
 
-> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=explore) | [Edit](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=edit) | [Ask question](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=ask) | [Request change](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=request-change) |
+> [SpecsCore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=explore) | [Edit](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=edit) | [Ask question](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=ask) | [Request change](https://specscore.studio/app/github.com/strongo/aichat/spec/features/ai-layer?op=request-change) |
 **Status:** Draft
 **Source Ideas:** —
 
@@ -887,4 +887,4 @@ A BYOK adapter (`ai/openaicompat` or `ai/anthropic`, selected by `BYOK.Protocol`
 - N2's current-loop-only `ProviderState` replay scoping (REQ: anthropic-thinking-block-replay) is a deliberate trade-off, not a free fix, and it is worth naming explicitly (m3, r3 review): (1) it discards cross-turn reasoning continuity -- on the models with Anthropic's "preserved thinking" mechanism (Claude Opus 5.5, Claude Fable 5.1), an EARLIER loop's thinking blocks are intentionally rebuilt away once a new user turn starts a new loop, even though those models are specifically designed to carry reasoning forward across edited/continued history; this adapter does not attempt to distinguish "preserved thinking"-capable models from the rest and always rebuilds earlier loops the same way. (2) it causes CACHED-PREFIX CHURN: the moment a loop's turns become "earlier" (a new user message arrives), `buildMessages`' wire bytes for those turns change shape -- from a byte-identical replay of what Anthropic's prompt cache saw on the previous request, to a rebuilt Text/ToolCalls rendering with the thinking blocks stripped -- so the NEXT request's history prefix no longer matches the cached one and that cache entry is paid for again, uncached, even though the CONTENT (ignoring thinking) is unchanged. The root cause both problems share is that dynamic context (REQ: tool-messages-on-the-wire) is spliced INTO the last user message's existing text, which is what makes it unsafe to keep replaying an earlier turn's `ProviderState` past the loop boundary in the first place (an edit landing ahead of a byte-pinned replayed thinking block is exactly what 400s). The long-term fix under consideration is to stop splicing dynamic context into an existing message's text at all, and instead carry it as its own distinct, clearly-delimited slot (e.g. a dedicated per-turn message, or a `mid-conversation system message` per the claude-api skill) that changes turn to turn WITHOUT mutating any earlier message's bytes -- which would let every earlier loop's `ProviderState` replay byte-identically indefinitely, eliminating both the reasoning-continuity loss and the cache churn. Not implemented yet: it changes the wire shape of every adapter that renders dynamic context, not just `ai/anthropic`, and needs its own design pass.
 
 ---
-*This document follows the https://specscore.md/feature-specification*
+*This document follows the https://specscore.org/feature-specification*

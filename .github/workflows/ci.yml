@@ -11,10 +11,8 @@ on:
   pull_request:
     branches:
       - '**'
-    paths:
-      - 'go.*'
-      - '**/*.go'
-      - '.github/workflows/*.yml'
+    # `main` requires this workflow's checks. Do not path-filter PRs: a skipped
+    # workflow never reports required checks, leaving docs/spec PRs stuck.
 
 jobs:
   strongo_workflow:
