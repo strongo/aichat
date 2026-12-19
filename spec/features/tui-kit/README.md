@@ -1,11 +1,11 @@
 ---
-format: https://specscore.md/feature-specification
+format: https://specscore.org/feature-specification
 status: Draft
 ---
 
 # Feature: TUI Kit
 
-> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=explore) | [Edit](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=edit) | [Ask question](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=ask) | [Request change](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=request-change) |
+> [SpecsCore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=explore) | [Edit](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=edit) | [Ask question](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=ask) | [Request change](https://specscore.studio/app/github.com/strongo/aichat/spec/features/tui-kit?op=request-change) |
 **Status:** Draft
 **Source Ideas:** —
 
@@ -637,4 +637,4 @@ There is no fixed built-in secondary view: view `0` is always the table, and eve
 - Whether `tui/stream`'s pump should expose a buffered-channel variant for a product that wants to decouple event production from Bubble Tea's message loop (rather than always re-arming per event) is open; no product has asked for it yet.
 
 ---
-*This document follows the https://specscore.md/feature-specification*
+*This document follows the https://specscore.org/feature-specification*
